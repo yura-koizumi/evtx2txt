@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Evtx2Txt.Readers</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Evtx2Txt.Core\Evtx2Txt.Core.csproj" />
+    <ProjectReference Include="..\Evtx2Txt.Evtx\Evtx2Txt.Evtx.csproj" />
+  </ItemGroup>
+
+</Project>

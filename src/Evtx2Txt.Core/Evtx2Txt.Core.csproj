@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Evtx2Txt.Core</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- CP932 (Shift-JIS) is not available in .NET without this provider. -->
+    <PackageReference Include="System.Text.Encoding.CodePages" />
+  </ItemGroup>
+
+</Project>

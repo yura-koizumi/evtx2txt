@@ -1,0 +1,175 @@
+using System.Text;
+using Shouldly;
+using Xunit;
+
+namespace Evtx2Txt.Core.Tests;
+
+public sealed class InputScannerTests : IDisposable
+{
+    private readonly string _directory = Path.Combine(
+        Path.GetTempPath(),
+        "evtx2txt-tests",
+        Guid.NewGuid().ToString("N"));
+
+    private readonly ConversionOptions _options = new()
+    {
+        Target = TargetProfile.Notebook,
+        OutputBaseDirectory = Path.GetTempPath()
+    };
+
+    [Fact]
+    public void Collects_evtx_etl_and_configured_text_extensions()
+    {
+        Directory.CreateDirectory(_directory);
+        Touch("A.evtx");
+        Touch("B.etl");
+        Touch("C.xml");
+        Touch("D.reg");
+        Touch("ignored.log");
+
+        var result = InputScanner.Scan([_directory], _options);
+
+        result.Files.Select(f => Path.GetFileName(f.FullPath))
+            .ShouldBe(["A.evtx", "B.etl", "C.xml", "D.reg"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public void Previous_output_folders_are_excluded()
+    {
+        Directory.CreateDirectory(Path.Combine(_directory, "Converted_XmlTxt_20260101_000000"));
+        Touch("A.evtx");
+        Touch(Path.Combine("Converted_XmlTxt_20260101_000000", "Old.evtx"));
+        Touch(Path.Combine("NotAnOutput_20260101_000000", "Keep.evtx"));
+
+        var result = InputScanner.Scan([_directory], _options);
+
+        result.Files.Select(f => Path.GetFileName(f.FullPath))
+            .ShouldBe(["A.evtx", "Keep.evtx"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public void Force_reconvert_includes_previous_outputs()
+    {
+        Directory.CreateDirectory(Path.Combine(_directory, "Converted_XmlTxt_20260101_000000"));
+        Touch(Path.Combine("Converted_XmlTxt_20260101_000000", "Old.evtx"));
+
+        var options = _options with { ForceReconvert = true };
+
+        InputScanner.Scan([_directory], options).Files.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void No_recurse_stays_in_the_top_folder()
+    {
+        Directory.CreateDirectory(Path.Combine(_directory, "sub"));
+        Touch("Top.evtx");
+        Touch(Path.Combine("sub", "Nested.evtx"));
+
+        var options = _options with { Recurse = false };
+
+        InputScanner.Scan([_directory], options).Files.Select(f => Path.GetFileName(f.FullPath))
+            .ShouldBe(["Top.evtx"]);
+    }
+
+    [Fact]
+    public void Hidden_files_are_skipped_on_request()
+    {
+        Touch("Visible.evtx");
+        var hidden = Touch("Hidden.evtx");
+        File.SetAttributes(hidden, FileAttributes.Hidden);
+
+        var options = _options with { SkipHidden = true };
+
+        InputScanner.Scan([_directory], options).Files.Select(f => Path.GetFileName(f.FullPath))
+            .ShouldBe(["Visible.evtx"]);
+    }
+
+    [Fact]
+    public void Logical_names_are_unique_for_same_file_names()
+    {
+        Directory.CreateDirectory(Path.Combine(_directory, "a"));
+        Directory.CreateDirectory(Path.Combine(_directory, "b"));
+        Touch(Path.Combine("a", "System.evtx"));
+        Touch(Path.Combine("b", "System.evtx"));
+
+        var files = InputScanner.Scan([_directory], _options).Files;
+
+        files.Count.ShouldBe(2);
+        files.Select(f => f.LogicalName).Distinct().Count().ShouldBe(2);
+        files.ShouldAllBe(f => f.LogicalName.StartsWith("a_System_evtx") || f.LogicalName.StartsWith("b_System_evtx"));
+    }
+
+    [Fact]
+    public void Multiple_roots_include_the_root_name_in_paths()
+    {
+        var first = Path.Combine(_directory, "serverA");
+        var second = Path.Combine(_directory, "serverB");
+        Directory.CreateDirectory(first);
+        Directory.CreateDirectory(second);
+        Touch(Path.Combine("serverA", "System.evtx"));
+        Touch(Path.Combine("serverB", "System.evtx"));
+
+        var files = InputScanner.Scan([first, second], _options).Files;
+
+        files.Select(f => f.RelativePath).ShouldBe(["serverA/System.evtx", "serverB/System.evtx"]);
+    }
+
+    [Fact]
+    public void Missing_input_path_is_reported()
+    {
+        var result = InputScanner.Scan([Path.Combine(_directory, "missing")], _options);
+
+        result.Errors.ShouldHaveSingleItem();
+        result.Files.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Text_files_are_excluded_in_errors_mode_when_requested()
+    {
+        Directory.CreateDirectory(_directory);
+        Touch("A.evtx");
+        Touch("B.ini");
+
+        var options = _options with { Mode = FilterMode.Errors, ExcludeTextOnErrors = true };
+
+        InputScanner.Scan([_directory], options).Files.ShouldHaveSingleItem()
+            .Kind.ShouldBe(InputKind.Evtx);
+    }
+
+    [Fact]
+    public void Files_are_sorted_case_insensitively_with_ordinal_tiebreak()
+    {
+        Directory.CreateDirectory(_directory);
+        Touch("b.evtx");
+        Touch("A.evtx");
+        Touch("C.evtx");
+
+        var names = InputScanner.Scan([_directory], _options).Files
+            .Select(f => Path.GetFileName(f.FullPath))
+            .ToList();
+
+        names.ShouldBe(["A.evtx", "b.evtx", "C.evtx"]);
+    }
+
+    private string Touch(string relativePath)
+    {
+        var path = Path.Combine(_directory, relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, new byte[1]);
+        return path;
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            if (Directory.Exists(_directory))
+            {
+                Directory.Delete(_directory, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
+        }
+    }
+}

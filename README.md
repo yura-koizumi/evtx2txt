@@ -1,0 +1,147 @@
+# evtx2txt
+
+Windows のイベントログ（`.evtx` / `.etl`）と設定・構成テキストファイルを、
+AI ノートブック（Gemini Notebook / Copilot Notebooks）に読み込ませやすい
+UTF-8 (BOM 付き) の `.txt` に変換するクロスプラットフォーム CLI ツールです。
+
+- ネットワーク送信は一切行いません（外部通信なし・オフライン動作）
+- 入力ファイルを変更・削除しません（読み取り専用）
+- 出力は `.txt` のみ（UTF-8 BOM・CRLF）
+- Gemini Notebook（GWS 100 Plus 以上 / 100 ソース）と Copilot Notebooks
+  （M365 Enterprise / 300 ソース）の上限に合わせて自動分割します
+
+## 使い方
+
+```
+evtx2txt <入力...> [オプション]
+```
+
+例:
+
+```
+evtx2txt C:\Logs\System.evtx
+evtx2txt C:\Collected\Logs --out D:\Out
+evtx2txt C:\Collected\Logs --mode both --target copilot
+```
+
+エクスプローラーから exe にファイル／フォルダをドラッグ＆ドロップしても実行できます
+（一時コンソール起動時のみ、終了前に Enter 待ちで結果を確認できます）。
+
+### 主なオプション
+
+| オプション | 既定 | 説明 |
+|---|---|---|
+| `--target notebook\|gemini\|copilot` | `notebook` | ソース数上限のプリセット（notebook/gemini=100、copilot=300） |
+| `-o, --out <DIR>` | 第 1 入力の親 | 出力ベースフォルダ |
+| `--mode all\|errors\|both` | `all` | `errors` は Level 1–3（重大・エラー・警告）のみ。`both` は `all/` と `errors/` を別々に出力 |
+| `--max-words <N>` | 400000 | 1 ファイルの推定語数上限（0 で無効） |
+| `--max-size <100MB>` | 100MB | 1 ファイルのサイズ上限（0 で無効） |
+| `--max-sources <N>` | 100 | バッチ内の総ファイル数上限（索引込み、0 で無効） |
+| `--max-batch-words <N>` | 20000000 | バッチの累積推定語数上限（0 で無効） |
+| `--text-ext <.xml,.ini,...>` | `.xml,.html,.htm,.reg,.inf,.ini,.cfg` | テキストとして変換する拡張子（上書き） |
+| `--no-recurse` | false | サブフォルダを探索しない |
+| `--exclude-text-on-errors` | false | `--mode errors` でテキスト系を除外 |
+| `--parallel <N>` | min(CPU, 4) | 変換の並列度（0 で自動） |
+| `--no-index` | false | `00_INDEX.txt` を生成しない |
+| `--json` | false | 結果サマリを JSON で stdout に出力 |
+| `--quiet` | false | 進捗ログを抑制（警告・エラーは stderr に残す） |
+| `--dry-run` | false | 対象一覧のみ表示し、書き込みしない |
+| `--force-reconvert` | false | 過去の出力フォルダ（`Converted_XmlTxt_*`）も対象にする |
+| `--skip-hidden` | false | 隠し・システムファイルを除外 |
+| `--pause` / `--no-pause` | 自動 | 処理後の Enter 待ちを強制 / 抑止 |
+| `--version`, `-h`, `--help` | — | バージョン / ヘルプ |
+
+### 出力構造
+
+`--mode all`（既定）:
+
+```
+Converted_XmlTxt_YYYYMMDD_HHMMSS_PID/
+├─ 00_INDEX.txt          ← 全体サマリ（人間向け。アップロード不要）
+├─ batch01/              ← このフォルダの中身を 1 冊のノートブックに投入
+│  ├─ 00_INDEX.txt       ← バッチ内の集計・ファイル一覧（AI に最初に読ませる）
+│  ├─ ServerA_System_evtx.txt
+│  └─ ...
+└─ batch02/
+```
+
+`--mode both` では `all/` と `errors/` に分かれます。同じノートブックに
+同じイベントが二重に入らないよう、投入するのはどちらか一方にしてください。
+
+バッチ内の `00_INDEX.txt` には次が含まれます。
+
+- バッチの集計（ファイル数、イベント数、レベル内訳、累積語数、区切りの理由）
+- 優先確認ファイル（重大・エラー・警告を含むファイルを重要度順）
+- 全生成 TXT ファイル一覧
+- EventID / Provider / 時間帯（UTC）別の集計
+- 空・該当なしの入力と失敗ファイルの一覧（理由コード付き）
+
+`batchNN/` 配下の内容は、同じ入力と同じ引数なら実行ごとにバイト単位で一致します
+（実行日時・ローカル絶対パスは含みません）。
+
+### 空入力・空出力の扱い
+
+0 バイトの入力、実質空のテキスト、イベント 0 件のログなどは失敗にせず
+スキップとして記録します（終了コード 0）。理由コードは `SRC_EMPTY` /
+`SRC_BLANK` / `NO_EVENTS` / `FILTERED_OUT`（絞り込みで 0 件）で、失敗扱いは
+`ENCODE_UNKNOWN`（文字コード判定不能）と `READ_ERROR`（読み取り例外）です。
+0 バイト・BOM のみ・空白のみの出力ファイルは作りません。実データが 1 件も
+生成されなかった場合は出力フォルダ自体を作りません。
+
+`--json` の出力は次の件数関係を満たします。
+
+- `inputs.total == inputs.succeeded + inputs.skipped + inputs.failed`
+- `inputs.failed == failedInputs.length`
+- `inputs.skipped == globalSkips.length + (全バリアントで FILTERED_OUT だった入力数)`
+
+### 終了コード
+
+| code | 意味 |
+|---|---|
+| 0 | 全件成功（スキップ・壊れたレコードの読み飛ばしを含む） |
+| 1 | 一部失敗（成功と失敗が混在） |
+| 2 | 引数・入力パス・出力先のエラー |
+| 3 | 全件失敗 |
+
+### プラットフォームごとの注意
+
+- `.evtx` とテキスト系は Windows / Linux / macOS で動作します。
+- `.etl` の読み取りは Windows の `tracerpt.exe` に委譲するため **Windows のみ**対応です
+  （Linux / macOS では `.etl` は `READ_ERROR` になります）。
+- テキストの文字コードは BOM → UTF-16 の NUL 周期 → バイナリ判定 → 厳格 UTF-8 →
+  厳格 CP932 の順で判定します。
+
+## 開発
+
+必要環境: .NET SDK 10.0 以降（`global.json` は 10.0.100 / `latestMajor`）
+
+```
+dotnet build evtx2txt.slnx -c Release
+dotnet test --project tests/Evtx2Txt.Core.Tests/Evtx2Txt.Core.Tests.csproj
+```
+
+### 配布用ビルド（単一 exe）
+
+```
+dotnet publish src/Evtx2Txt.Cli/Evtx2Txt.Cli.csproj -c Release ^
+  -r win-x64 --self-contained true -p:PublishSingleFile=true ^
+  -p:DebugType=None -o publish/win-x64
+```
+
+`win-x64` / `win-arm64` / `linux-x64` / `osx-arm64` を対象にできます。
+publish 出力には exe（自己完結・単一ファイル）のみが含まれ、ネイティブ DLL は
+同梱されません。
+
+## リポジトリ構成
+
+- `src/Evtx2Txt.Core` — パイプライン、文字コード判定、分割ライタ、バッチ割当、索引
+- `src/Evtx2Txt.Readers` — `.evtx` リーダ（vendored parser）と `.etl` リーダ（tracerpt）
+- `src/Evtx2Txt.Evtx` — `EricZimmerman/evtx` の MIT 部分を vendoring したパーサ
+- `src/Evtx2Txt.Cli` — CLI・引数解析・JSON 出力・自動ポーズ
+- `tests/Evtx2Txt.Core.Tests` — xUnit + Shouldly のテスト
+- `docs` — 検証・ライセンスのメモ
+
+## ライセンス
+
+MIT License（`LICENSE` を参照）。同梱する第三者のライセンスは
+`THIRD-PARTY-NOTICES.txt` を参照してください。

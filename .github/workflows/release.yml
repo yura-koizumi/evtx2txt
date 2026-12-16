@@ -1,0 +1,93 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            archive: evtx2txt-win-x64.zip
+          - rid: win-arm64
+            archive: evtx2txt-win-arm64.zip
+          - rid: linux-x64
+            archive: evtx2txt-linux-x64.tar.gz
+          - rid: osx-arm64
+            archive: evtx2txt-osx-arm64.tar.gz
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
+            echo "ERROR: invalid release tag: $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          dotnet publish src/Evtx2Txt.Cli/Evtx2Txt.Cli.csproj \
+            -c Release -r "${{ matrix.rid }}" \
+            --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:DebugType=None \
+            -p:DebugSymbols=false \
+            -p:Version="$VERSION" \
+            -o "publish/${{ matrix.rid }}" \
+            --nologo
+      - name: Package
+        run: |
+          set -euo pipefail
+          mkdir -p dist/stage
+          cp publish/${{ matrix.rid }}/evtx2txt* dist/stage/
+          cp LICENSE THIRD-PARTY-NOTICES.txt README.md dist/stage/
+          cd dist/stage
+          if [[ "${{ matrix.archive }}" == *.zip ]]; then
+            zip -r "../${{ matrix.archive }}" .
+          else
+            tar -czf "../${{ matrix.archive }}" .
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dist-${{ matrix.rid }}
+          path: dist/${{ matrix.archive }}
+
+  release:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: dist
+          pattern: dist-*
+          merge-multiple: true
+      - name: Create checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum evtx2txt-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "$TAG" --generate-notes
+          fi

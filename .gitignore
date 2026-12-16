@@ -1,0 +1,25 @@
+# OS / エディタ関連
+Thumbs.db
+desktop.ini
+.DS_Store
+.vs/
+.vscode/
+*.user
+*.swp
+
+# ビルド・テスト出力物
+bin/
+obj/
+TestResults*/
+*.coverage
+coverage.xml
+coverage.json
+
+# ログ・一時ファイル
+*.log
+*.tmp
+
+# 配布物・ステージング
+/publish/
+/artifacts/
+.evtx2txt_*/

@@ -1,0 +1,14 @@
+<Solution>
+
+  <Folder Name="/src/">
+    <Project Path="src/Evtx2Txt.Core/Evtx2Txt.Core.csproj" />
+    <Project Path="src/Evtx2Txt.Evtx/Evtx2Txt.Evtx.csproj" />
+    <Project Path="src/Evtx2Txt.Readers/Evtx2Txt.Readers.csproj" />
+    <Project Path="src/Evtx2Txt.Cli/Evtx2Txt.Cli.csproj" />
+  </Folder>
+
+  <Folder Name="/tests/">
+    <Project Path="tests/Evtx2Txt.Core.Tests/Evtx2Txt.Core.Tests.csproj" />
+  </Folder>
+
+</Solution>

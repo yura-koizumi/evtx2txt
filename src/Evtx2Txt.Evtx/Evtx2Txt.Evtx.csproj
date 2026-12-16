@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>evtx</RootNamespace>
+    <AssemblyName>Evtx2Txt.Evtx</AssemblyName>
+    <NoWarn>$(NoWarn);CS1591;CS0618;CS8981;CA1051;CA1711;CA2211</NoWarn>
+  </PropertyGroup>
+
+  <!--
+    Vendored from https://github.com/EricZimmerman/evtx (MIT), commit d1364c1.
+    See THIRD-PARTY-NOTICES.txt for the upstream license and the list of changes.
+    The Maps feature (YamlDotNet / FluentValidation / ServiceStack.Text) is not included.
+  -->
+  <ItemGroup>
+    <Compile Update="Vendored\**\*.cs" />
+  </ItemGroup>
+
+</Project>

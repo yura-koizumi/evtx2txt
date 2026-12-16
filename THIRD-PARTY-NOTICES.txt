@@ -1,0 +1,91 @@
+THIRD-PARTY NOTICES
+===================
+
+evtx2txt の配布バイナリには、以下のオープンソースソフトウェアが含まれます。
+(MIT License)
+
+--------------------------------------------------------------------------------
+1. evtx (vendored subset)
+--------------------------------------------------------------------------------
+
+Project : evtx
+Author  : Eric R. Zimmerman
+URL     : https://github.com/EricZimmerman/evtx
+Commit  : d1364c1e59cc124d24643106cae7615476946372
+License : MIT License
+
+Vendored files (src/Evtx2Txt.Evtx/Vendored):
+  - EventLog.cs
+  - ChunkInfo.cs
+  - EventRecord.cs
+  - EventLogParseException.cs
+  - BinXml/* (all source files)
+
+Modifications from upstream:
+  - Removed Maps / RenderingInfo / message rendering, Serilog logging,
+    ServiceStack.Text, YamlDotNet, FluentValidation, Force.Crc32 and their
+    dependencies.
+  - Added Vendored/Support.cs providing a no-op logging shim and an IEEE
+    CRC-32 implementation.
+  - Namespace and project adjusted for evtx2txt; XML payload generation is
+    done by EventRecord.ConvertPayloadToXml().
+
+MIT License
+
+Copyright (c) Eric R. Zimmerman 2027
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------------
+2. System.Text.Encoding.CodePages
+--------------------------------------------------------------------------------
+
+Package : System.Text.Encoding.CodePages 11.0.1
+Author  : Microsoft Corporation
+URL     : https://github.com/dotnet/runtime
+License : MIT License
+
+MIT License
+
+Copyright (c) .NET Foundation and Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------------
+3. Test-only dependencies (not distributed)
+--------------------------------------------------------------------------------
+
+The test project references xUnit (Apache-2.0) and Shouldly (BSD-3-Clause).
+These are used only for development and are not part of released binaries.
