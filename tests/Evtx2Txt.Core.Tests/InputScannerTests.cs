@@ -75,8 +75,16 @@ public sealed class InputScannerTests : IDisposable
     public void Hidden_files_are_skipped_on_request()
     {
         Touch("Visible.evtx");
-        var hidden = Touch("Hidden.evtx");
-        File.SetAttributes(hidden, FileAttributes.Hidden);
+        if (OperatingSystem.IsWindows())
+        {
+            var hidden = Touch("Hidden.evtx");
+            File.SetAttributes(hidden, FileAttributes.Hidden);
+        }
+        else
+        {
+            // Unix ではドットで始まるファイルが隠しファイル
+            Touch(".Hidden.evtx");
+        }
 
         var options = _options with { SkipHidden = true };
 
