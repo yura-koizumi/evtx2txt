@@ -122,11 +122,14 @@ public static class IndexWriter
         ConversionOptions options,
         IReadOnlyList<PartStats> parts)
     {
-        var eventFiles = parts.Count(p => p.Category is "EVTX" or "ETL");
+        var eventParts = parts.Where(p => p.IsEventLog).ToList();
+        var eventFiles = eventParts.Count;
         var textFiles = parts.Count - eventFiles;
         sb.AppendLine($"出力対象       : {VariantLabel(variant.Name)} ({variant.Name})");
         sb.AppendLine($"生成TXT数      : {parts.Count} ファイル (イベント系: {eventFiles} / テキスト・設定系: {textFiles})");
-        sb.AppendLine($"イベント集計   : 総イベント {Format.Count(parts.Sum(p => p.Records))} 件 ({Format.LevelCounts(parts.Sum(p => p.Critical), parts.Sum(p => p.Error), parts.Sum(p => p.Warning), parts.Sum(p => p.Other))})");
+        sb.AppendLine(
+            $"イベント集計   : 総イベント {Format.Count(eventParts.Sum(p => p.Records))} 件 " +
+            $"({Format.LevelCounts(eventParts.Sum(p => p.Critical), eventParts.Sum(p => p.Error), eventParts.Sum(p => p.Warning), eventParts.Sum(p => p.Other))})");
         sb.AppendLine($"累積語数       : {Format.Count(parts.Sum(p => p.Words))} 語 (推定)");
         sb.AppendLine($"1ファイル上限  : {Format.Count(options.MaxWordsPerFile)} 語 / {Format.Bytes(options.MaxBytesPerFile)}");
     }
@@ -230,6 +233,12 @@ public static class IndexWriter
             {
                 sb.AppendLine(
                     $"  種別: TEXT({part.SourceExtension}) | 元文字コード: {part.EncodingName ?? "unknown"} | 分割: {PartLabel(part)} | " +
+                    $"サイズ: {Format.Bytes(part.Bytes)} | 行数: {Format.Count(part.Records)} 行");
+            }
+            else if (part.Category == "XLSX")
+            {
+                sb.AppendLine(
+                    $"  種別: XLSX({part.SourceExtension}) | 分割: {PartLabel(part)} | " +
                     $"サイズ: {Format.Bytes(part.Bytes)} | 行数: {Format.Count(part.Records)} 行");
             }
             else

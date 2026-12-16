@@ -21,9 +21,9 @@ internal static class Usage
           evtx2txt <入力...> [オプション]
 
         入力:
-          ファイルまたはフォルダ（複数指定可）。フォルダは .evtx / .etl と
-          対象拡張子のテキストを再帰的に集めます。エクスプローラーからの
-          ドラッグ＆ドロップでも実行できます。
+          ファイルまたはフォルダ（複数指定可）。フォルダは .evtx / .etl / .xlsx と
+          対象拡張子のテキストを再帰的に集めます。.xlsx はシートをテキスト抽出します。
+          エクスプローラーからのドラッグ＆ドロップでも実行できます。
 
         オプション:
           --target notebook|copilot|gemini  出力上限のプリセット (既定 notebook)
@@ -33,7 +33,7 @@ internal static class Usage
           --max-size <100MB>                1 ファイルのサイズ上限 (既定 100MB / 0 で無効)
           --max-sources <N>                 バッチ内の総ファイル数上限・索引込み (既定 100)
           --max-batch-words <N>             バッチの累積語数上限 (既定 20000000)
-          --text-ext <.xml,.ini,...>        テキストとして変換する拡張子
+          --text-ext <.xml,.ini,...>        テキスト／表計算として変換する拡張子（上書き）
           --no-recurse                      サブフォルダを探索しない
           --exclude-text-on-errors          --mode errors でテキストを除外
           --parallel <N>                    並列度 (既定 min(CPU,4) / 0 で自動)

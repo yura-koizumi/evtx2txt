@@ -178,6 +178,8 @@ public sealed class ConversionRunnerTests : IDisposable
         var errors = report.Variants.Single(v => v.Name == "errors");
         all.GeneratedDataFiles.ShouldBe(2);
         errors.GeneratedDataFiles.ShouldBe(1);
+        all.Events.Total.ShouldBe(1);
+        errors.Events.Total.ShouldBe(1);
 
         var errorFiles = Directory
             .GetFiles(Path.Combine(errors.Path!, "batch01"), "*.txt")

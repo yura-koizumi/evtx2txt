@@ -186,9 +186,12 @@ public sealed class ConversionRunner
             return outcome;
         }
 
-        return file.Kind == InputKind.Text
-            ? ConvertText(file, variants, staging, options, outcome, cancellationToken)
-            : ConvertEventLog(file, variants, staging, options, outcome, cancellationToken);
+        return file.Kind switch
+        {
+            InputKind.Text => ConvertText(file, variants, staging, options, outcome, cancellationToken),
+            InputKind.Xlsx => ConvertXlsx(file, variants, staging, options, outcome, cancellationToken),
+            _ => ConvertEventLog(file, variants, staging, options, outcome, cancellationToken)
+        };
     }
 
     private InputOutcome ConvertText(
@@ -259,6 +262,70 @@ public sealed class ConversionRunner
             {
                 // 改行・空白だけだった
                 outcome.GlobalSkip = Skip(file, SkipReason.SrcBlank, file.Length);
+            }
+            else
+            {
+                outcome.Parts[target] = parts;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            writer.Dispose();
+            DeleteStaged(staging, target, file.LogicalName);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            writer.Dispose();
+            DeleteStaged(staging, target, file.LogicalName);
+            outcome.Parts.Clear();
+            outcome.GlobalSkip = null;
+            outcome.Failure = Skip(file, SkipReason.ReadError, file.Length, message: ex.Message);
+        }
+
+        return outcome;
+    }
+
+    private InputOutcome ConvertXlsx(
+        InputFile file,
+        string[] variants,
+        string staging,
+        ConversionOptions options,
+        InputOutcome outcome,
+        CancellationToken cancellationToken)
+    {
+        // テキスト系と同じく all があれば all にだけ入れる
+        var target = variants.Contains("all")
+            ? "all"
+            : options.ExcludeTextOnErrors
+                ? null
+                : "errors";
+
+        if (target is null)
+        {
+            outcome.VariantSkips[variants[0]] = Skip(file, SkipReason.FilteredOut, file.Length);
+            return outcome;
+        }
+
+        var writer = new SplitWriter(
+            Path.Combine(staging, target),
+            file.LogicalName,
+            options.MaxWordsPerFile,
+            options.MaxBytesPerFile);
+
+        try
+        {
+            foreach (var line in XlsxTextExtractor.ReadLines(file.FullPath))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                writer.WriteTextLine(line);
+            }
+
+            writer.Dispose();
+            var parts = FinalizeParts(file, writer, target, "XLSX", null);
+            if (parts.Count == 0)
+            {
+                outcome.Failure = Skip(file, SkipReason.ReadError, file.Length, message: "内容を抽出できませんでした");
             }
             else
             {

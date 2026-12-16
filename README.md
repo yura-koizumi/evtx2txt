@@ -1,7 +1,7 @@
 # evtx2txt
 
-Windows のイベントログ（`.evtx` / `.etl`）と設定・構成テキストファイルを、
-AI ノートブック（Gemini Notebook / Copilot Notebooks）に読み込ませやすい
+Windows のイベントログ（`.evtx` / `.etl`）、Excel ワークブック（`.xlsx`）、設定・構成テキストファイルを、
+AI ノートブック（Gemini Notebook / Copilot Workspaces）に読み込ませやすい
 UTF-8 (BOM 付き) の `.txt` に変換するクロスプラットフォーム CLI ツールです。
 
 - ネットワーク送信は一切行いません（外部通信なし・オフライン動作）
@@ -38,9 +38,7 @@ evtx2txt C:\Collected\Logs --mode both --target copilot
 | `--max-size <100MB>` | 100MB | 1 ファイルのサイズ上限（0 で無効） |
 | `--max-sources <N>` | 100 | バッチ内の総ファイル数上限（索引込み、0 で無効） |
 | `--max-batch-words <N>` | 20000000 | バッチの累積推定語数上限（0 で無効） |
-| `--text-ext <.xml,.ini,...>` | `.xml .html .htm .reg .inf .ini .cfg .conf .config .properties .json .jsonc .yaml .yml .toml .log .tsv .sql .ps1 .psm1 .psd1 .py .bat .cmd .sh .bash .vbs` | テキストとして変換する拡張子（上書き） |
-
-`.txt` / `.md` / `.csv` は Gemini Notebook・Copilot Workspaces の両方が直接受け付けるため既定対象外です（`.csv` の直接対応は Copilot 側が 2026 年 10 月にロールアウト済み）。`.xlsx` は Copilot では直接読めますが Gemini Notebook では未対応で、ツールも現時点では `.xlsx` の変換には対応していません。`.env` など秘密情報を含みやすいファイルも既定対象外なので、必要な場合だけ `--text-ext` で追加してください。
+| `--text-ext <.xml,.ini,...>` | `.xml .html .htm .reg .inf .ini .cfg .conf .config .properties .json .jsonc .yaml .yml .toml .log .tsv .sql .ps1 .psm1 .psd1 .py .bat .cmd .sh .bash .vbs .xlsx` | テキスト／表計算として変換する拡張子（上書き） |
 | `--no-recurse` | false | サブフォルダを探索しない |
 | `--exclude-text-on-errors` | false | `--mode errors` でテキスト系を除外 |
 | `--parallel <N>` | min(CPU, 4) | 変換の並列度（0 で自動） |
@@ -52,6 +50,17 @@ evtx2txt C:\Collected\Logs --mode both --target copilot
 | `--skip-hidden` | false | 隠し・システムファイルを除外 |
 | `--pause` / `--no-pause` | 自動 | 処理後の Enter 待ちを強制 / 抑止 |
 | `--version`, `-h`, `--help` | — | バージョン / ヘルプ |
+
+### 対応拡張子と `.xlsx` の扱い
+
+`.txt` / `.md` / `.csv` は Gemini Notebook・Copilot Workspaces の両方が直接受け付けるため既定対象外です（`.csv` の直接対応は Copilot 側が 2026 年 10 月にロールアウト済み）。`.env` など秘密情報を含みやすいファイルも既定対象外なので、必要な場合だけ `--text-ext` で追加してください。
+
+`.xlsx` は Gemini Notebook では直接アップロードできないため、外部ライブラリなしでシートをテキスト抽出して `.txt` にします。
+
+- 対応: 共有文字列・インライン文字列・数値・真偽値・エラー値・数式のキャッシュ値・日付書式のシリアル値
+- 出力形式: `===== Sheet: シート名 =====` の見出しに続けて、行ごとにタブ区切りのセル値
+- 再現しないもの: 書式・色・結合セルの見た目・数式そのもの・グラフ・画像・コメント・非表示シート
+- 暗号化されたブックや旧形式 `.xls` には対応しません（読み取り失敗 `READ_ERROR` になります）
 
 ### 出力構造
 

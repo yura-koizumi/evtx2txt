@@ -55,6 +55,8 @@ public sealed record ConversionOptions
             ".xml", ".html", ".htm", ".reg", ".inf", ".ini", ".cfg", ".conf", ".config",
             ".properties", ".json", ".jsonc", ".yaml", ".yml", ".toml", ".log", ".tsv",
             ".sql",
+            // 表計算（シートをテキスト抽出）
+            ".xlsx",
             // スクリプト
             ".ps1", ".psm1", ".psd1", ".py", ".bat", ".cmd", ".sh", ".bash", ".vbs"
         };

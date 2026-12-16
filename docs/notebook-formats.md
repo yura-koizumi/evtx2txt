@@ -34,5 +34,5 @@
 | `.csv` | 変換しない | Gemini Notebook・Copilot Workspaces の両方が直接対応（2026-10 以降） |
 | `.tsv` | 変換する | Gemini Notebook は非対応。Copilot は対応済みだが両方で使うため |
 | `.log` | 変換する | Gemini Notebook は非対応。Copilot のノートブック固有一覧にも記載なし |
-| `.xlsx` | 未対応 | Gemini Notebook は非対応だがバイナリ形式のため別途抽出機能が必要 |
+| `.xlsx` | 変換する | Gemini Notebook は非対応、Copilot は対応。シートをタブ区切りテキストに抽出して両方で読めるようにする |
 | `.txt` / `.md` | 変換しない | 両製品が直接対応 |

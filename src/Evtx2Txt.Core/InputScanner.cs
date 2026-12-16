@@ -149,7 +149,9 @@ public static class InputScanner
                 return;
             }
 
-            kind = InputKind.Text;
+            kind = extension.Equals(".xlsx", StringComparison.OrdinalIgnoreCase)
+                ? InputKind.Xlsx
+                : InputKind.Text;
         }
         else
         {
@@ -203,6 +205,7 @@ public static class InputScanner
         {
             InputKind.Evtx => "evtx",
             InputKind.Etl => "etl",
+            InputKind.Xlsx => "xlsx",
             _ => file.Extension.TrimStart('.').ToLowerInvariant()
         };
 

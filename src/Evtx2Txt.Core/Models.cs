@@ -4,7 +4,8 @@ public enum InputKind
 {
     Evtx,
     Etl,
-    Text
+    Text,
+    Xlsx
 }
 
 /// <summary>変換対象 1 件。</summary>
@@ -122,6 +123,9 @@ public sealed class PartStats
     /// <summary>このパートに含まれるイベントの EventID / Provider / 時間帯集計。</summary>
     public EventAggregate Aggregate { get; } = new();
 
+    /// <summary>イベントログ（.evtx / .etl）のパートか。テキスト・xlsx は行数だけを持つ。</summary>
+    public bool IsEventLog => Category is "EVTX" or "ETL";
+
     public long Alerts => Critical + Error + Warning;
 }
 
@@ -172,11 +176,11 @@ public sealed class VariantOutcome
     /// <summary>このバリアントだけで 0 件だった入力（FILTERED_OUT）。</summary>
     public List<SkipRecord> SkippedInputs { get; } = [];
 
-    public long Events => Parts.Sum(p => p.Records);
-    public long Critical => Parts.Sum(p => p.Critical);
-    public long Error => Parts.Sum(p => p.Error);
-    public long Warning => Parts.Sum(p => p.Warning);
-    public long Other => Parts.Sum(p => p.Other);
+    public long Events => Parts.Where(p => p.IsEventLog).Sum(p => p.Records);
+    public long Critical => Parts.Where(p => p.IsEventLog).Sum(p => p.Critical);
+    public long Error => Parts.Where(p => p.IsEventLog).Sum(p => p.Error);
+    public long Warning => Parts.Where(p => p.IsEventLog).Sum(p => p.Warning);
+    public long Other => Parts.Where(p => p.IsEventLog).Sum(p => p.Other);
     public long Words => Parts.Sum(p => p.Words);
 }
 

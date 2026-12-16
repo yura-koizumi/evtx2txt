@@ -41,7 +41,7 @@ public sealed class InputScannerTests : IDisposable
         [
             ".conf", ".config", ".properties", ".json", ".jsonc", ".yaml", ".yml", ".toml",
             ".log", ".tsv", ".sql", ".ps1", ".psm1", ".psd1", ".py", ".bat", ".cmd",
-            ".sh", ".bash", ".vbs"
+            ".sh", ".bash", ".vbs", ".xlsx"
         ];
         string[] ignored = [".txt", ".md", ".csv", ".env", ".bin", ".pdf", ".docx", ".png"];
         foreach (var extension in accepted.Concat(ignored))
@@ -54,7 +54,8 @@ public sealed class InputScannerTests : IDisposable
         result.Errors.ShouldBeEmpty();
         result.Files.Select(f => f.Extension.ToLowerInvariant())
             .ShouldBe(accepted, ignoreOrder: true);
-        result.Files.ShouldAllBe(f => f.Kind == InputKind.Text);
+        result.Files.Single(f => f.Extension == ".xlsx").Kind.ShouldBe(InputKind.Xlsx);
+        result.Files.Where(f => f.Extension != ".xlsx").ShouldAllBe(f => f.Kind == InputKind.Text);
     }
 
     [Fact]

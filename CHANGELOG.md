@@ -8,8 +8,10 @@
 
 - `.evtx` / `.etl` / テキスト系（`.xml` `.html` `.htm` `.reg` `.inf` `.ini` `.cfg` `.conf`
   `.config` `.properties` `.json` `.jsonc` `.yaml` `.yml` `.toml` `.log` `.tsv`
-  `.sql` `.ps1` `.psm1` `.psd1` `.py` `.bat` `.cmd` `.sh` `.bash` `.vbs`）を
+  `.sql` `.ps1` `.psm1` `.psd1` `.py` `.bat` `.cmd` `.sh` `.bash` `.vbs` `.xlsx`）を
   UTF-8 BOM 付き `.txt` に変換する `evtx2txt` CLI
+- `.xlsx` はシートごとにタブ区切りテキストへ抽出（共有文字列・数値・真偽値・エラー・
+  数式のキャッシュ値・日付書式に対応。書式・グラフ・画像などは再現しない）
 - 語数（既定 400,000 語）・サイズ（既定 100MB）の早い方によるファイル分割
 - バッチ分割（既定 99 データファイル + 索引 = 100 ソース、累積 2,000 万語）
 - `--target notebook|gemini|copilot` によるソース数上限の切替
