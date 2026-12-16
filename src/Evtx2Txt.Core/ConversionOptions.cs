@@ -53,8 +53,8 @@ public sealed record ConversionOptions
         {
             // 設定・データ
             ".xml", ".html", ".htm", ".reg", ".inf", ".ini", ".cfg", ".conf", ".config",
-            ".properties", ".json", ".jsonc", ".yaml", ".yml", ".toml", ".log", ".csv",
-            ".tsv", ".sql",
+            ".properties", ".json", ".jsonc", ".yaml", ".yml", ".toml", ".log", ".tsv",
+            ".sql",
             // スクリプト
             ".ps1", ".psm1", ".psd1", ".py", ".bat", ".cmd", ".sh", ".bash", ".vbs"
         };

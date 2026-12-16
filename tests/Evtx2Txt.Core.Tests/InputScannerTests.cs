@@ -40,10 +40,10 @@ public sealed class InputScannerTests : IDisposable
         string[] accepted =
         [
             ".conf", ".config", ".properties", ".json", ".jsonc", ".yaml", ".yml", ".toml",
-            ".log", ".csv", ".tsv", ".sql", ".ps1", ".psm1", ".psd1", ".py", ".bat", ".cmd",
+            ".log", ".tsv", ".sql", ".ps1", ".psm1", ".psd1", ".py", ".bat", ".cmd",
             ".sh", ".bash", ".vbs"
         ];
-        string[] ignored = [".txt", ".md", ".env", ".bin", ".pdf", ".docx", ".png"];
+        string[] ignored = [".txt", ".md", ".csv", ".env", ".bin", ".pdf", ".docx", ".png"];
         foreach (var extension in accepted.Concat(ignored))
         {
             Touch("sample" + extension);

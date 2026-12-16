@@ -38,9 +38,9 @@ evtx2txt C:\Collected\Logs --mode both --target copilot
 | `--max-size <100MB>` | 100MB | 1 ファイルのサイズ上限（0 で無効） |
 | `--max-sources <N>` | 100 | バッチ内の総ファイル数上限（索引込み、0 で無効） |
 | `--max-batch-words <N>` | 20000000 | バッチの累積推定語数上限（0 で無効） |
-| `--text-ext <.xml,.ini,...>` | `.xml .html .htm .reg .inf .ini .cfg .conf .config .properties .json .jsonc .yaml .yml .toml .log .csv .tsv .sql .ps1 .psm1 .psd1 .py .bat .cmd .sh .bash .vbs` | テキストとして変換する拡張子（上書き） |
+| `--text-ext <.xml,.ini,...>` | `.xml .html .htm .reg .inf .ini .cfg .conf .config .properties .json .jsonc .yaml .yml .toml .log .tsv .sql .ps1 .psm1 .psd1 .py .bat .cmd .sh .bash .vbs` | テキストとして変換する拡張子（上書き） |
 
-`.txt` と `.md` は Notebook が直接受け付けるため既定対象外です。`.env` など秘密情報を含みやすいファイルも既定対象外なので、必要な場合だけ `--text-ext` で追加してください。
+`.txt` / `.md` / `.csv` は Gemini Notebook・Copilot Workspaces の両方が直接受け付けるため既定対象外です（`.csv` の直接対応は Copilot 側が 2026 年 10 月にロールアウト済み）。`.xlsx` は Copilot では直接読めますが Gemini Notebook では未対応で、ツールも現時点では `.xlsx` の変換には対応していません。`.env` など秘密情報を含みやすいファイルも既定対象外なので、必要な場合だけ `--text-ext` で追加してください。
 | `--no-recurse` | false | サブフォルダを探索しない |
 | `--exclude-text-on-errors` | false | `--mode errors` でテキスト系を除外 |
 | `--parallel <N>` | min(CPU, 4) | 変換の並列度（0 で自動） |
