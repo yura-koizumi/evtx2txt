@@ -6,7 +6,9 @@
 
 ### 追加
 
-- `.evtx` / `.etl` / テキスト系（`.xml` `.html` `.htm` `.reg` `.inf` `.ini` `.cfg` `.ps1` `.py`）を
+- `.evtx` / `.etl` / テキスト系（`.xml` `.html` `.htm` `.reg` `.inf` `.ini` `.cfg` `.conf`
+  `.config` `.properties` `.json` `.jsonc` `.yaml` `.yml` `.toml` `.log` `.csv` `.tsv`
+  `.sql` `.ps1` `.psm1` `.psd1` `.py` `.bat` `.cmd` `.sh` `.bash` `.vbs`）を
   UTF-8 BOM 付き `.txt` に変換する `evtx2txt` CLI
 - 語数（既定 400,000 語）・サイズ（既定 100MB）の早い方によるファイル分割
 - バッチ分割（既定 99 データファイル + 索引 = 100 ソース、累積 2,000 万語）

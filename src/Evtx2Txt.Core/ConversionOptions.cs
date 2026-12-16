@@ -51,7 +51,12 @@ public sealed record ConversionOptions
     public static readonly IReadOnlySet<string> DefaultTextExtensions =
         new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            ".xml", ".html", ".htm", ".reg", ".inf", ".ini", ".cfg", ".ps1", ".py"
+            // 設定・データ
+            ".xml", ".html", ".htm", ".reg", ".inf", ".ini", ".cfg", ".conf", ".config",
+            ".properties", ".json", ".jsonc", ".yaml", ".yml", ".toml", ".log", ".csv",
+            ".tsv", ".sql",
+            // スクリプト
+            ".ps1", ".psm1", ".psd1", ".py", ".bat", ".cmd", ".sh", ".bash", ".vbs"
         };
 
     /// <summary>バッチフォルダに入れてよいデータファイル数（索引 1 個を差し引いた値）。</summary>

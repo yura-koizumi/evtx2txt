@@ -25,7 +25,7 @@ public sealed class InputScannerTests : IDisposable
         Touch("B.etl");
         Touch("C.xml");
         Touch("D.reg");
-        Touch("ignored.log");
+        Touch("ignored.bin");
 
         var result = InputScanner.Scan([_directory], _options);
 
@@ -34,17 +34,26 @@ public sealed class InputScannerTests : IDisposable
     }
 
     [Fact]
-    public void Ps1_and_py_are_converted_as_text_by_default()
+    public void Common_config_data_and_script_extensions_are_default_targets()
     {
         Directory.CreateDirectory(_directory);
-        Touch("deploy.ps1");
-        Touch("tool.py");
+        string[] accepted =
+        [
+            ".conf", ".config", ".properties", ".json", ".jsonc", ".yaml", ".yml", ".toml",
+            ".log", ".csv", ".tsv", ".sql", ".ps1", ".psm1", ".psd1", ".py", ".bat", ".cmd",
+            ".sh", ".bash", ".vbs"
+        ];
+        string[] ignored = [".txt", ".md", ".env", ".bin", ".pdf", ".docx", ".png"];
+        foreach (var extension in accepted.Concat(ignored))
+        {
+            Touch("sample" + extension);
+        }
 
         var result = InputScanner.Scan([_directory], _options);
 
         result.Errors.ShouldBeEmpty();
-        result.Files.Select(f => Path.GetFileName(f.FullPath))
-            .ShouldBe(["deploy.ps1", "tool.py"], ignoreOrder: true);
+        result.Files.Select(f => f.Extension.ToLowerInvariant())
+            .ShouldBe(accepted, ignoreOrder: true);
         result.Files.ShouldAllBe(f => f.Kind == InputKind.Text);
     }
 
