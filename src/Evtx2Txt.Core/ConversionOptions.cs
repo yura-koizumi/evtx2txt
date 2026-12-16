@@ -49,7 +49,10 @@ public sealed record ConversionOptions
     public bool ExcludeTextOnErrors { get; init; }
 
     public static readonly IReadOnlySet<string> DefaultTextExtensions =
-        new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".xml", ".html", ".htm", ".reg", ".inf", ".ini", ".cfg" };
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".xml", ".html", ".htm", ".reg", ".inf", ".ini", ".cfg", ".ps1", ".py"
+        };
 
     /// <summary>バッチフォルダに入れてよいデータファイル数（索引 1 個を差し引いた値）。</summary>
     public int DataFilesPerBatch

@@ -34,6 +34,21 @@ public sealed class InputScannerTests : IDisposable
     }
 
     [Fact]
+    public void Ps1_and_py_are_converted_as_text_by_default()
+    {
+        Directory.CreateDirectory(_directory);
+        Touch("deploy.ps1");
+        Touch("tool.py");
+
+        var result = InputScanner.Scan([_directory], _options);
+
+        result.Errors.ShouldBeEmpty();
+        result.Files.Select(f => Path.GetFileName(f.FullPath))
+            .ShouldBe(["deploy.ps1", "tool.py"], ignoreOrder: true);
+        result.Files.ShouldAllBe(f => f.Kind == InputKind.Text);
+    }
+
+    [Fact]
     public void Previous_output_folders_are_excluded()
     {
         Directory.CreateDirectory(Path.Combine(_directory, "Converted_XmlTxt_20260101_000000"));
