@@ -154,6 +154,11 @@ internal static class Program
         Console.Out.WriteLine(
             $"出力予定: {Format.ConsoleSafe(Path.Combine(conversion.OutputBaseDirectory, "Converted_XmlTxt_<日時>_<pid>"))}");
         Console.Out.WriteLine($"モード: {Format.Mode(cli.Mode)} / ターゲット: {cli.Target.Name} / 索引: {(cli.NoIndex ? "なし" : "あり")}");
+        if (conversion.Filter.IsActive)
+        {
+            Console.Out.WriteLine($"抽出条件: {Format.ConsoleSafe(conversion.Filter.Describe())}（イベントログのみ）");
+        }
+
         return 0;
     }
 

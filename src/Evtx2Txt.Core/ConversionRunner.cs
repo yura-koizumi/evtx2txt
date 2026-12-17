@@ -134,6 +134,7 @@ public sealed class ConversionRunner
                 Variants = variantOutcomes.Select(v => ToReport(v, options)).ToList(),
                 DamagedRecords = damagedRecords,
                 ElapsedSeconds = Math.Round(stopwatch.Elapsed.TotalSeconds, 1),
+                Filter = ToReport(options.Filter),
                 ExitCode = exitCode
             };
         }
@@ -386,12 +387,19 @@ public sealed class ConversionRunner
         try
         {
             using var reader = _readers.Create(file);
+            var filter = options.Filter;
             long total = 0;
 
             foreach (var item in reader.ReadEvents())
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 total++;
+
+                // 抽出条件はイベントログのレコードにのみ適用する（テキスト・.xlsx は対象外）
+                if (!filter.Matches(item))
+                {
+                    continue;
+                }
 
                 foreach (var (variant, writer) in writers)
                 {
@@ -611,6 +619,7 @@ public sealed class ConversionRunner
             }).ToList(),
             DamagedRecords = 0,
             ElapsedSeconds = Math.Round(elapsed.TotalSeconds, 1),
+            Filter = ToReport(options.Filter),
             ExitCode = 0
         };
 
@@ -640,6 +649,19 @@ public sealed class ConversionRunner
                 ClosedBy = batch.ClosedBy
             }).ToList()
         };
+
+    private static EventFilterReport? ToReport(EventFilter filter) =>
+        !filter.IsActive
+            ? null
+            : new EventFilterReport
+            {
+                FromUtc = filter.FromUtc,
+                ToUtc = filter.ToUtc,
+                EventIds = filter.EventIds is { Count: > 0 } ids ? ids.Order().ToList() : [],
+                Providers = filter.Providers is { Count: > 0 } providers
+                    ? providers.Order(StringComparer.OrdinalIgnoreCase).ToList()
+                    : []
+            };
 
     private static SkipReport ToReport(SkipRecord skip) =>
         new()

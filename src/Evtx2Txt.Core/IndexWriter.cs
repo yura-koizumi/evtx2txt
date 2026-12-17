@@ -25,10 +25,11 @@ public static class IndexWriter
         AppendHeader(sb, $"バッチ索引 ({batch.DirectoryName})");
         sb.AppendLine($"バッチ         : {batch.DirectoryName}");
         AppendVariantSummary(sb, variant, options, batch.Parts);
+        AppendFilter(sb, options.Filter);
         sb.AppendLine($"区切りの理由   : {DescribeClosedBy(batch)}");
         sb.AppendLine();
         AppendGuide(sb);
-        AppendEmptyInputs(sb, CombineSkips(globalSkips, variant.SkippedInputs), options.Mode);
+        AppendEmptyInputs(sb, CombineSkips(globalSkips, variant.SkippedInputs), options);
         AppendPriority(sb, batch.Parts, includeBatchDirectory: false);
         AppendFileList(sb, batch.Parts, "2. このバッチのTXTファイル一覧（名前順）", includeBatchDirectory: false);
         AppendAggregates(sb, batch.Parts);
@@ -47,10 +48,11 @@ public static class IndexWriter
         var sb = new StringBuilder();
         AppendHeader(sb, "全体サマリー / AI読み込み用インデックス");
         AppendVariantSummary(sb, variant, options, variant.Parts);
+        AppendFilter(sb, options.Filter);
         sb.AppendLine($"バッチ数       : {variant.Batches.Count} 個");
         sb.AppendLine();
         AppendGuide(sb);
-        AppendEmptyInputs(sb, CombineSkips(globalSkips, variant.SkippedInputs), options.Mode);
+        AppendEmptyInputs(sb, CombineSkips(globalSkips, variant.SkippedInputs), options);
         AppendPriority(sb, variant.Parts, includeBatchDirectory: true);
         AppendFileList(sb, variant.Parts, "2. 全生成TXTファイル一覧（フォルダ階層・名前順）", includeBatchDirectory: true);
         AppendAggregates(sb, variant.Parts);
@@ -77,6 +79,7 @@ public static class IndexWriter
         sb.AppendLine($"入力パス       : {string.Join(" ; ", inputPaths)}");
         sb.AppendLine($"出力ターゲット : {options.Target.Name} (ソース上限 {options.MaxSources} / 1ファイル {Format.Count(options.MaxWordsPerFile)} 語)");
         sb.AppendLine($"出力モード     : {Format.Mode(options.Mode)}");
+        AppendFilter(sb, options.Filter);
         sb.AppendLine($"処理時間       : {elapsed.TotalSeconds:N1} 秒");
         sb.AppendLine($"読み飛ばした壊れたレコード: {Format.Count(damagedRecords)} 件");
         sb.AppendLine();
@@ -103,7 +106,7 @@ public static class IndexWriter
 
         sb.AppendLine();
         var allSkips = CombineSkips(globalSkips, variants.SelectMany(v => v.SkippedInputs).ToList());
-        AppendEmptyInputs(sb, allSkips, options.Mode);
+        AppendEmptyInputs(sb, allSkips, options);
         AppendSkipsAndFailures(sb, [], failures);
 
         Format.WriteTextFile(path, sb.ToString());
@@ -134,6 +137,14 @@ public static class IndexWriter
         sb.AppendLine($"1ファイル上限  : {Format.Count(options.MaxWordsPerFile)} 語 / {Format.Bytes(options.MaxBytesPerFile)}");
     }
 
+    private static void AppendFilter(StringBuilder sb, EventFilter filter)
+    {
+        if (filter.IsActive)
+        {
+            sb.AppendLine($"抽出条件       : {filter.Describe()}");
+        }
+    }
+
     private static void AppendGuide(StringBuilder sb)
     {
         sb.AppendLine("[AI解析用ガイド]");
@@ -148,7 +159,7 @@ public static class IndexWriter
     private static void AppendEmptyInputs(
         StringBuilder sb,
         IReadOnlyList<SkipRecord> skips,
-        FilterMode mode)
+        ConversionOptions options)
     {
         sb.AppendLine($"【空・該当なしの入力】({skips.Count} 件)");
         if (skips.Count == 0)
@@ -166,7 +177,7 @@ public static class IndexWriter
         foreach (var skip in ordered)
         {
             var name = DisplayName(skip);
-            sb.AppendLine($"  - {name.PadRight(width)} : {Describe(skip, mode)}");
+            sb.AppendLine($"  - {name.PadRight(width)} : {Describe(skip, options)}");
         }
 
         sb.AppendLine();
@@ -389,13 +400,29 @@ public static class IndexWriter
         _ => "最終バッチ（上限未達）"
     };
 
-    private static string Describe(SkipRecord skip, FilterMode mode) => skip.Reason switch
+    private static string Describe(SkipRecord skip, ConversionOptions options) => skip.Reason switch
     {
-        SkipReason.FilteredOut => skip.SourceEvents is { } total
-            ? $"絞り込みで 0 件（全 {Format.Count(total)} 件中 / --mode {Format.Mode(mode)} 指定）"
-            : $"絞り込みで 0 件（--mode {Format.Mode(mode)} 指定）",
+        SkipReason.FilteredOut => DescribeFilteredOut(skip, options),
         _ => skip.Describe()
     };
+
+    private static string DescribeFilteredOut(SkipRecord skip, ConversionOptions options)
+    {
+        var detail = skip.SourceEvents is { } total
+            ? $"全 {Format.Count(total)} 件中"
+            : null;
+        var conditions = new List<string>();
+        if (options.Filter.IsActive)
+        {
+            conditions.Add($"抽出条件: {options.Filter.Describe()}");
+        }
+
+        conditions.Add($"--mode {Format.Mode(options.Mode)} 指定");
+        var suffix = detail is null
+            ? string.Join(" / ", conditions)
+            : $"{detail} / {string.Join(" / ", conditions)}";
+        return $"絞り込みで 0 件（{suffix}）";
+    }
 
     private static string DisplayName(SkipRecord skip)
     {

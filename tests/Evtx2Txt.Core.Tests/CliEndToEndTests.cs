@@ -104,6 +104,59 @@ public sealed class CliEndToEndTests : IDisposable
     }
 
     [Fact]
+    public void Invalid_filter_time_exits_two()
+    {
+        var result = Run("in.evtx", "--from", "not-a-date", "--no-pause");
+
+        result.ExitCode.ShouldBe(2);
+        result.StdErr.ShouldContain("--from");
+    }
+
+    [Fact]
+    public void Help_lists_event_filter_options()
+    {
+        var result = Run("--help");
+
+        result.ExitCode.ShouldBe(0);
+        result.StdOut.ShouldContain("--from");
+        result.StdOut.ShouldContain("--to");
+        result.StdOut.ShouldContain("--event-id");
+        result.StdOut.ShouldContain("--provider");
+    }
+
+    [Fact]
+    public void Filter_options_are_reported_in_json_and_do_not_exclude_text()
+    {
+        var input = CreateTextFile("policy.ini", "key=value");
+        var output = Path.Combine(_directory, "out");
+
+        var result = Run(
+            input,
+            "--out", output,
+            "--from", "2026-12-01",
+            "--to", "2026-12-17",
+            "--event-id", "4624,4625",
+            "--provider", "Sec",
+            "--json",
+            "--no-pause");
+
+        result.ExitCode.ShouldBe(0);
+        using var json = JsonDocument.Parse(result.StdOut);
+        var root = json.RootElement;
+        root.GetProperty("inputs").GetProperty("succeeded").GetInt32().ShouldBe(1);
+        root.GetProperty("outputRoot").ValueKind.ShouldBe(JsonValueKind.String);
+        var filter = root.GetProperty("filter");
+        filter.GetProperty("fromUtc").GetDateTimeOffset()
+            .ShouldBe(DateTimeOffset.Parse("2026-12-01T00:00:00Z"));
+        filter.GetProperty("toUtc").GetDateTimeOffset()
+            .ShouldBe(DateTimeOffset.Parse("2026-12-17T23:59:59.9999999Z"));
+        filter.GetProperty("eventIds").EnumerateArray().Select(e => e.GetInt32())
+            .ShouldBe([4624, 4625]);
+        filter.GetProperty("providers").EnumerateArray().Select(e => e.GetString())
+            .ShouldBe(["Sec"]);
+    }
+
+    [Fact]
     public void Both_mode_with_text_only_writes_all_variant_and_valid_counts()
     {
         var input = CreateTextFile("policy.ini", "key=value");

@@ -28,9 +28,20 @@ public sealed class ConversionReport
 
     public double ElapsedSeconds { get; init; }
 
+    /// <summary>イベント抽出条件。未指定時は <c>null</c>（テキスト・.xlsx には適用されない）。</summary>
+    public EventFilterReport? Filter { get; init; }
+
     /// <summary>0: 全件成功 / 1: 一部失敗 / 3: 全件失敗。</summary>
     [JsonIgnore]
     public int ExitCode { get; init; }
+}
+
+public sealed class EventFilterReport
+{
+    public DateTimeOffset? FromUtc { get; init; }
+    public DateTimeOffset? ToUtc { get; init; }
+    public required IReadOnlyList<int> EventIds { get; init; }
+    public required IReadOnlyList<string> Providers { get; init; }
 }
 
 public sealed class LimitReport

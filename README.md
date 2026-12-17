@@ -22,7 +22,9 @@ PowerShell で書き出しても XML が巨大で語数上限を超えがちで�
 | Windows x64 | `evtx2txt-win-x64.zip` |
 | Windows ARM64 | `evtx2txt-win-arm64.zip` |
 | Linux x64 | `evtx2txt-linux-x64.tar.gz` |
+| Linux ARM64 | `evtx2txt-linux-arm64.tar.gz` |
 | macOS Apple Silicon | `evtx2txt-osx-arm64.tar.gz` |
+| macOS Intel | `evtx2txt-osx-x64.tar.gz` |
 
 Windows（PowerShell）:
 
@@ -75,6 +77,10 @@ evtx2txt C:\Collected\Logs --mode both --target copilot
 | `--target notebook\|gemini\|copilot` | `notebook` | ソース数上限のプリセット（notebook/gemini=100、copilot=300） |
 | `-o, --out <DIR>` | 第 1 入力の親 | 出力ベースフォルダ |
 | `--mode all\|errors\|both` | `all` | `errors` は Level 1–3（重大・エラー・警告）のみ。`both` は `all/` と `errors/` を別々に出力 |
+| `--from <日時>` | なし | この日時以降のイベントのみ（UTC。日付のみは 00:00 から） |
+| `--to <日時>` | なし | この日時以前のイベントのみ（UTC。日付のみはその日全体） |
+| `--event-id <N,...>` | なし | EventID で抽出（0〜65535、カンマ区切り・複数指定可） |
+| `--provider <名前,...>` | なし | Provider で抽出（完全一致・大文字小文字無視、カンマ区切り・複数指定可） |
 | `--max-words <N>` | 400000 | 1 ファイルの推定語数上限（0 で無効） |
 | `--max-size <100MB>` | 100MB | 1 ファイルのサイズ上限（0 で無効） |
 | `--max-sources <N>` | 100 | バッチ内の総ファイル数上限（索引込み、0 で無効） |
@@ -91,6 +97,30 @@ evtx2txt C:\Collected\Logs --mode both --target copilot
 | `--skip-hidden` | false | 隠し・システムファイルを除外 |
 | `--pause` / `--no-pause` | 自動 | 処理後の Enter 待ちを強制 / 抑止 |
 | `--version`, `-h`, `--help` | — | バージョン / ヘルプ |
+
+### イベントの抽出条件
+
+`--from` / `--to` / `--event-id` / `--provider` は **イベントログ（`.evtx` / `.etl`）のレコードにのみ**
+適用されます。テキスト・`.xlsx` はイベント時刻を持たないため、条件を指定しても常に変換されます。
+
+```
+evtx2txt C:\Collected\Logs --from 2026-12-01 --to 2026-12-17 --event-id 4624,4625
+evtx2txt C:\Logs\System.evtx --from "2026-12-17T09:00:00+09:00" --to "2026-12-17T18:00:00+09:00"
+evtx2txt C:\Logs\Security.evtx --provider Microsoft-Windows-Security-Auditing
+```
+
+- 日時は UTC 基準です。`Z` や `+09:00` などのオフセットは UTC に変換し、省略時は UTC として扱います。
+- 範囲は **両端を含みます**。`--from` はその日時以降、`--to` はその日時以前です。
+- 日付のみを指定した場合、`--from 2026-12-01` は 12-01 00:00:00 UTC から、
+  `--to 2026-12-17` は **12-17 の終わりまで**（23:59:59.9999999 UTC まで）を含みます。
+- 時刻を持たないイベントは、`--from` / `--to` を指定したときだけ不一致として除外されます。
+- `--event-id` は 0〜65535 の整数、`--provider` は完全一致（大文字小文字は区別しない）です。
+  どちらもカンマ区切りで複数指定でき、`--event-id 4624 --event-id 4625` のように繰り返しても指定できます。
+- 複数条件はすべて AND で評価します。`--mode both` では両バリアントに適用され、`errors` は
+  さらに Level 1–3 と積集合になります。
+- 条件に一致するイベントが 0 件の入力は失敗ではなく `FILTERED_OUT`（終了コード 0）になります。
+- `--from` が `--to` より後の場合は引数エラー（終了コード 2）です。
+- 条件を指定したときだけ、`00_INDEX.txt` に抽出条件を追記します（未指定時の出力は従来どおり）。
 
 ### 対応拡張子と `.xlsx` の扱い
 
@@ -162,6 +192,8 @@ Converted_XmlTxt_YYYYMMDD_HHMMSS_PID/
 - `inputs.total == inputs.succeeded + inputs.skipped + inputs.failed`
 - `inputs.failed == failedInputs.length`
 - `inputs.skipped == globalSkips.length + (全バリアントで FILTERED_OUT だった入力数)`
+- 抽出条件を指定した場合のみ `filter` がオブジェクトになり、`fromUtc` / `toUtc`（UTC・両端含む）・
+  `eventIds`・`providers` を含みます。未指定時は `filter` は `null` です。
 
 ### 終了コード
 
@@ -205,7 +237,7 @@ dotnet publish src/Evtx2Txt.Cli/Evtx2Txt.Cli.csproj -c Release ^
   -p:DebugType=None -o publish/win-x64
 ```
 
-`win-x64` / `win-arm64` / `linux-x64` / `osx-arm64` を対象にできます。
+`win-x64` / `win-arm64` / `linux-x64` / `linux-arm64` / `osx-arm64` / `osx-x64` を対象にできます。
 publish 出力には exe（自己完結・単一ファイル）のみが含まれ、ネイティブ DLL は
 同梱されません。
 

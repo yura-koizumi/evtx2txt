@@ -336,6 +336,142 @@ public sealed class ConversionRunnerTests : IDisposable
     }
 
     [Fact]
+    public void Event_filter_limits_logs_and_leaves_text_files_converted()
+    {
+        var factory = new FakeReaderFactory();
+        CreateFile("A.evtx", 1);
+        File.WriteAllText(Path.Combine(_input, "policy.ini"), "key=value", new UTF8Encoding(false));
+        factory.Scripts["A.evtx"] = new FakeScript
+        {
+            Events =
+            [
+                FakeEvent(4625, 4, "2026-12-17T08:59:59Z", "Sec", "TOO-EARLY"),
+                FakeEvent(4625, 2, "2026-12-17T09:00:00Z", "Sec", "KEEP-FROM"),
+                FakeEvent(4625, 1, "2026-12-17T10:00:00Z", "Sec", "KEEP-TO"),
+                FakeEvent(4625, 4, "2026-12-17T10:00:01Z", "Sec", "TOO-LATE"),
+                FakeEvent(4624, 4, "2026-12-17T09:30:00Z", "Sec", "WRONG-ID"),
+                FakeEvent(4625, 4, "2026-12-17T09:30:00Z", "Other", "WRONG-PROVIDER")
+            ]
+        };
+        var filter = new EventFilter(
+            DateTimeOffset.Parse("2026-12-17T09:00:00Z"),
+            DateTimeOffset.Parse("2026-12-17T10:00:00Z"),
+            [4625],
+            ["sec"]);
+
+        var report = Run(factory, FilterMode.All, options => options with { Filter = filter });
+
+        report.ExitCode.ShouldBe(0);
+        report.Inputs.Succeeded.ShouldBe(2);
+        report.Variants[0].Events.Total.ShouldBe(2);
+        report.Variants[0].Events.Error.ShouldBe(1);
+        report.Variants[0].Events.Critical.ShouldBe(1);
+        report.Filter.ShouldNotBeNull();
+        report.Filter!.EventIds.ShouldBe([4625]);
+        report.Filter.Providers.ShouldBe(["sec"]);
+
+        var eventText = File.ReadAllText(
+            Path.Combine(report.OutputRoot!, "batch01", "A_evtx.txt"),
+            Encoding.UTF8);
+        eventText.ShouldContain("KEEP-FROM");
+        eventText.ShouldContain("KEEP-TO");
+        eventText.ShouldNotContain("TOO-EARLY");
+        eventText.ShouldNotContain("TOO-LATE");
+        eventText.ShouldNotContain("WRONG-ID");
+        eventText.ShouldNotContain("WRONG-PROVIDER");
+
+        // テキストは抽出条件の対象外
+        File.Exists(Path.Combine(report.OutputRoot!, "batch01", "policy_ini.txt")).ShouldBeTrue();
+
+        var index = File.ReadAllText(
+            Path.Combine(report.OutputRoot!, "batch01", "00_INDEX.txt"),
+            Encoding.UTF8);
+        index.ShouldContain("抽出条件");
+        index.ShouldContain("2026-12-17 09:00:00 UTC 〜 2026-12-17 10:00:00 UTC");
+        index.ShouldContain("EventID 4625");
+        index.ShouldContain("Provider sec");
+        index.ShouldNotContain(_input);
+    }
+
+    [Fact]
+    public void Event_filter_with_no_matches_is_filtered_out_and_not_a_failure()
+    {
+        var factory = new FakeReaderFactory();
+        CreateFile("A.evtx", 1);
+        factory.Scripts["A.evtx"] = FakeScript.With(2, 4);
+        var filter = new EventFilter(null, null, [999], null);
+
+        var report = Run(factory, FilterMode.All, options => options with { Filter = filter });
+
+        report.OutputRoot.ShouldBeNull();
+        report.ExitCode.ShouldBe(0);
+        report.Inputs.Skipped.ShouldBe(1);
+        report.Inputs.Failed.ShouldBe(0);
+        report.GlobalSkips.ShouldBeEmpty();
+        var skip = report.Variants[0].SkippedInputs.ShouldHaveSingleItem();
+        skip.Reason.ShouldBe("FILTERED_OUT");
+        skip.SourceEvents.ShouldBe(2);
+    }
+
+    [Fact]
+    public void Event_filter_combines_with_both_mode_and_errors_variant()
+    {
+        var factory = new FakeReaderFactory();
+        CreateFile("A.evtx", 1);
+        factory.Scripts["A.evtx"] = new FakeScript
+        {
+            Events =
+            [
+                FakeEvent(1, 4, "2026-12-17T09:00:00Z", "P", "MATCH-INFO"),
+                FakeEvent(1, 2, "2026-12-17T09:10:00Z", "P", "MATCH-ERROR"),
+                FakeEvent(2, 1, "2026-12-17T09:20:00Z", "P", "NON-MATCH-CRITICAL")
+            ]
+        };
+        var filter = new EventFilter(null, null, [1], null);
+
+        var report = Run(factory, FilterMode.Both, options => options with { Filter = filter });
+
+        var all = report.Variants.Single(v => v.Name == "all");
+        var errors = report.Variants.Single(v => v.Name == "errors");
+        all.Events.Total.ShouldBe(2);
+        all.Events.Other.ShouldBe(1);
+        all.Events.Error.ShouldBe(1);
+        errors.Events.Total.ShouldBe(1);
+        errors.Events.Error.ShouldBe(1);
+        errors.Events.Critical.ShouldBe(0);
+        report.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Missing_event_time_is_excluded_when_time_filter_is_set()
+    {
+        var factory = new FakeReaderFactory();
+        CreateFile("A.evtx", 1);
+        factory.Scripts["A.evtx"] = new FakeScript
+        {
+            Events =
+            [
+                new EventItem("<Event>NO-TIME</Event>", 4, null, 1, "P", "System"),
+                FakeEvent(1, 4, "2026-12-17T09:00:00Z", "P", "HAS-TIME")
+            ]
+        };
+        var filter = new EventFilter(
+            DateTimeOffset.Parse("2026-12-17T00:00:00Z"),
+            null,
+            null,
+            null);
+
+        var report = Run(factory, FilterMode.All, options => options with { Filter = filter });
+
+        report.Variants[0].Events.Total.ShouldBe(1);
+        var text = File.ReadAllText(
+            Path.Combine(report.OutputRoot!, "batch01", "A_evtx.txt"),
+            Encoding.UTF8);
+        text.ShouldContain("HAS-TIME");
+        text.ShouldNotContain("NO-TIME");
+    }
+
+    [Fact]
     public void Report_counts_always_add_up()
     {
         var factory = new FakeReaderFactory();
@@ -376,6 +512,15 @@ public sealed class ConversionRunnerTests : IDisposable
 
         return new ConversionRunner(factory).Run([_input], options);
     }
+
+    private static EventItem FakeEvent(int id, int? level, string time, string? provider, string marker) =>
+        new(
+            $"<Event>{marker}</Event>",
+            level,
+            DateTimeOffset.Parse(time),
+            id,
+            provider,
+            "System");
 
     private void CreateFile(string name, int length)
     {

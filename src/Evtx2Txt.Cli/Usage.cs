@@ -11,6 +11,7 @@ internal static class Usage
           evtx2txt C:\Logs\System.evtx
           evtx2txt C:\Collected\Logs --out D:\Out
           evtx2txt C:\Collected\Logs --mode both --target copilot
+          evtx2txt C:\Collected\Logs --from 2026-12-01 --to 2026-12-17 --event-id 4624,4625
         """;
 
     public const string Text =
@@ -23,12 +24,18 @@ internal static class Usage
         入力:
           ファイルまたはフォルダ（複数指定可）。フォルダは .evtx / .etl / .xlsx と
           対象拡張子のテキストを再帰的に集めます。.xlsx はシートをテキスト抽出します。
+          抽出条件 (--from / --to / --event-id / --provider) は .evtx / .etl にのみ
+          適用され、テキスト・.xlsx は常に変換されます。
           エクスプローラーからのドラッグ＆ドロップでも実行できます。
 
         オプション:
           --target notebook|copilot|gemini  出力上限のプリセット (既定 notebook)
           -o, --out <DIR>                   出力ベースフォルダ
           --mode all|errors|both            全件 / 重大・エラー・警告のみ / 両方
+          --from <日時>                     この日時以降のイベント（UTC。日付のみは 00:00 から）
+          --to <日時>                       この日時以前のイベント（UTC。日付のみはその日全体）
+          --event-id <N,...>                EventID で抽出（0〜65535 / カンマ区切り・複数指定可）
+          --provider <名前,...>             Provider で抽出（完全一致・大文字小文字無視 / 複数指定可）
           --max-words <N>                   1 ファイルの推定語数上限 (既定 400000 / 0 で無効)
           --max-size <100MB>                1 ファイルのサイズ上限 (既定 100MB / 0 で無効)
           --max-sources <N>                 バッチ内の総ファイル数上限・索引込み (既定 100)
@@ -85,6 +92,16 @@ internal static class Summary
         else
         {
             output.WriteLine($"出力フォルダ : {Format.ConsoleSafe(report.OutputRoot)}");
+        }
+
+        if (report.Filter is not null)
+        {
+            var filter = new EventFilter(
+                report.Filter.FromUtc,
+                report.Filter.ToUtc,
+                report.Filter.EventIds,
+                report.Filter.Providers);
+            output.WriteLine($"抽出条件     : {Format.ConsoleSafe(filter.Describe())}（イベントログのみ）");
         }
 
         output.WriteLine(

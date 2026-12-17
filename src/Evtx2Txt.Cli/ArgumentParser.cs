@@ -1,3 +1,4 @@
+using System.Globalization;
 using Evtx2Txt.Core;
 
 namespace Evtx2Txt.Cli;
@@ -41,6 +42,14 @@ public sealed class CliOptions
 
     public bool SkipHidden { get; set; }
 
+    public DateTimeOffset? From { get; set; }
+
+    public DateTimeOffset? To { get; set; }
+
+    public HashSet<int> EventIds { get; } = [];
+
+    public HashSet<string> Providers { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary><c>null</c> = 自動（一時コンソールのみ）。</summary>
     public bool? Pause { get; set; }
 
@@ -64,7 +73,8 @@ public sealed class CliOptions
         SkipHidden = SkipHidden,
         Recurse = !NoRecurse,
         TextExtensions = TextExtensions ?? ConversionOptions.DefaultTextExtensions,
-        ExcludeTextOnErrors = ExcludeTextOnErrors
+        ExcludeTextOnErrors = ExcludeTextOnErrors,
+        Filter = new EventFilter(From, To, EventIds, Providers)
     };
 }
 
@@ -190,6 +200,77 @@ public static class ArgumentParser
                     }
 
                     break;
+                case "--event-id":
+                    if (!TryValue(args, ref i, inlineValue, name, out var eventIdText, out var eventIdError))
+                    {
+                        return ParseResult.Fail(eventIdError!);
+                    }
+
+                    foreach (var raw in eventIdText.Split(',', StringSplitOptions.TrimEntries))
+                    {
+                        if (!int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var eventId) ||
+                            eventId is < 0 or > 65535)
+                        {
+                            return ParseResult.Fail(
+                                $"--event-id の値が不正です: {eventIdText}（0〜65535 の整数をカンマ区切りで指定）");
+                        }
+
+                        options.EventIds.Add(eventId);
+                    }
+
+                    break;
+                case "--provider":
+                    if (!TryValue(args, ref i, inlineValue, name, out var providerText, out var providerError))
+                    {
+                        return ParseResult.Fail(providerError!);
+                    }
+
+                    foreach (var raw in providerText.Split(',', StringSplitOptions.TrimEntries))
+                    {
+                        if (raw.Length == 0)
+                        {
+                            return ParseResult.Fail($"--provider の値が不正です: {providerText}");
+                        }
+
+                        options.Providers.Add(raw);
+                    }
+
+                    break;
+                case "--from":
+                    if (!TryValue(args, ref i, inlineValue, name, out var fromText, out var fromError))
+                    {
+                        return ParseResult.Fail(fromError!);
+                    }
+
+                    if (!TryParseFilterTime(fromText, out var from, out _))
+                    {
+                        return ParseResult.Fail(
+                            $"--from の値が不正です: {fromText}（例: 2026-12-01 または 2026-12-01T09:00:00Z）");
+                    }
+
+                    options.From = from;
+                    break;
+                case "--to":
+                    if (!TryValue(args, ref i, inlineValue, name, out var toText, out var toError))
+                    {
+                        return ParseResult.Fail(toError!);
+                    }
+
+                    if (!TryParseFilterTime(toText, out var to, out var toDateOnly))
+                    {
+                        return ParseResult.Fail(
+                            $"--to の値が不正です: {toText}（例: 2026-12-17 または 2026-12-17T09:00:00Z）");
+                    }
+
+                    // 日付のみの --to はその日全体（UTC）を含む
+                    if (toDateOnly)
+                    {
+                        to = new DateTimeOffset(to.Year, to.Month, to.Day, 23, 59, 59, TimeSpan.Zero)
+                            .AddTicks(TimeSpan.TicksPerSecond - 1);
+                    }
+
+                    options.To = to;
+                    break;
                 case "--max-words":
                     if (!TryLong(args, ref i, inlineValue, name, 0, out var maxWords, out var wordsError))
                     {
@@ -261,7 +342,64 @@ public static class ArgumentParser
             }
         }
 
+        if (options.From is { } fromValue && options.To is { } toValue && fromValue > toValue)
+        {
+            return ParseResult.Fail("--from は --to 以前の日時にしてください。");
+        }
+
         return ParseResult.Ok(options);
+    }
+
+    private static readonly string[] FilterTimeFormats =
+    [
+        "yyyy-MM-dd",
+        "yyyy-MM-ddTHH:mm",
+        "yyyy-MM-dd HH:mm",
+        "yyyy-MM-ddTHH:mm:ss",
+        "yyyy-MM-dd HH:mm:ss",
+        "yyyy-MM-ddTHH:mm:ss.FFFFFFF",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFF",
+        "yyyy-MM-ddTHH:mmzzz",
+        "yyyy-MM-dd HH:mmzzz",
+        "yyyy-MM-ddTHH:mm:sszzz",
+        "yyyy-MM-dd HH:mm:sszzz",
+        "yyyy-MM-ddTHH:mm:ss.FFFFFFFzzz",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFFzzz"
+    ];
+
+    /// <summary>
+    /// 抽出条件の日時を解析して UTC に正規化する。オフセット省略時は UTC。
+    /// 日付のみの場合は 00:00:00 UTC とし、<paramref name="dateOnly" /> を true にする。
+    /// </summary>
+    private static bool TryParseFilterTime(string text, out DateTimeOffset value, out bool dateOnly)
+    {
+        value = default;
+        dateOnly = false;
+        var trimmed = text.Trim();
+        if (trimmed.Length == 0)
+        {
+            return false;
+        }
+
+        // ISO 8601 の Z を TryParseExact の zzz 形式に合わせる
+        if (trimmed.EndsWith('Z') || trimmed.EndsWith('z'))
+        {
+            trimmed = trimmed[..^1] + "+00:00";
+        }
+
+        var parsed = DateTimeOffset.TryParseExact(
+            trimmed,
+            FilterTimeFormats,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out value);
+        if (!parsed)
+        {
+            return false;
+        }
+
+        dateOnly = !trimmed.Contains(':');
+        return true;
     }
 
     private static (string Name, string? Inline) SplitOption(string arg)

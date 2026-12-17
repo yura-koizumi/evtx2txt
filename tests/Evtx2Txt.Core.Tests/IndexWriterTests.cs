@@ -122,6 +122,45 @@ public sealed class IndexWriterTests : IDisposable
         content.ShouldContain(variant.IndexPath);
     }
 
+    [Fact]
+    public void Filter_condition_appears_in_indexes_only_when_specified()
+    {
+        var parts = BuildMixedParts();
+        var variant = new VariantOutcome { Name = "all" };
+        variant.Parts.AddRange(parts);
+        var batch = new BatchPlan
+        {
+            Number = 1,
+            Parts = parts,
+            ClosedBy = BatchPlanner.ClosedByFiles
+        };
+        var filter = new EventFilter(
+            DateTimeOffset.Parse("2026-12-15T00:00:00Z"),
+            DateTimeOffset.Parse("2026-12-15T23:59:59.9999999Z"),
+            [100],
+            ["TestProvider"]);
+        var options = CreateOptions() with { Filter = filter };
+        var path = Path.Combine(_directory, "filtered.txt");
+        var skips = new List<SkipRecord>
+        {
+            new("Filtered.evtx", "Filtered.evtx", SkipReason.FilteredOut, 100, SourceEvents: 5)
+        };
+
+        IndexWriter.WriteBatch(path, variant, batch, skips, [], options);
+
+        var content = File.ReadAllText(path, Encoding.UTF8);
+        content.ShouldContain(
+            "抽出条件       : 期間 2026-12-15 00:00:00 UTC 〜 2026-12-15 (終日) UTC / " +
+            "EventID 100 / Provider TestProvider");
+        content.ShouldContain("抽出条件: 期間");
+        content.ShouldContain("--mode all 指定");
+
+        var unfilteredPath = Path.Combine(_directory, "unfiltered.txt");
+        IndexWriter.WriteBatch(unfilteredPath, variant, batch, skips, [], CreateOptions());
+        var unfiltered = File.ReadAllText(unfilteredPath, Encoding.UTF8);
+        unfiltered.ShouldNotContain("抽出条件");
+    }
+
     private static ConversionOptions CreateOptions() => new()
     {
         Target = TargetProfile.Notebook,

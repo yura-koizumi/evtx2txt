@@ -21,8 +21,12 @@ jobs:
             archive: evtx2txt-win-arm64.zip
           - rid: linux-x64
             archive: evtx2txt-linux-x64.tar.gz
+          - rid: linux-arm64
+            archive: evtx2txt-linux-arm64.tar.gz
           - rid: osx-arm64
             archive: evtx2txt-osx-arm64.tar.gz
+          - rid: osx-x64
+            archive: evtx2txt-osx-x64.tar.gz
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0

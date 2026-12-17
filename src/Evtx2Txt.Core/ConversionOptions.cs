@@ -48,6 +48,9 @@ public sealed record ConversionOptions
 
     public bool ExcludeTextOnErrors { get; init; }
 
+    /// <summary>イベントログ（.evtx / .etl）にのみ適用する抽出条件。</summary>
+    public EventFilter Filter { get; init; } = EventFilter.None;
+
     public static readonly IReadOnlySet<string> DefaultTextExtensions =
         new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {

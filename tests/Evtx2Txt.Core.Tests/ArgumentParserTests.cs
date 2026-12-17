@@ -149,6 +149,110 @@ public sealed class ArgumentParserTests
     }
 
     [Fact]
+    public void Parses_event_filter_options()
+    {
+        var result = ArgumentParser.Parse([
+            "in",
+            "--from", "2026-12-01",
+            "--to", "2026-12-17",
+            "--event-id", "4624,4625",
+            "--event-id", "7045",
+            "--provider", "Microsoft-Windows-Security-Auditing",
+            "--provider", "Foo,Bar"
+        ]);
+
+        result.Error.ShouldBeNull();
+        var options = result.Options!;
+        options.From.ShouldBe(DateTimeOffset.Parse("2026-12-01T00:00:00Z"));
+        options.To.ShouldBe(DateTimeOffset.Parse("2026-12-17T23:59:59.9999999Z"));
+        options.EventIds.ShouldBe([4624, 4625, 7045], ignoreOrder: true);
+        options.Providers.ShouldBe(
+            ["Microsoft-Windows-Security-Auditing", "Foo", "Bar"],
+            ignoreOrder: true);
+
+        var conversion = options.ToConversionOptions("out").Filter;
+        conversion.IsActive.ShouldBeTrue();
+        conversion.FromUtc.ShouldBe(options.From);
+        conversion.ToUtc.ShouldBe(options.To);
+    }
+
+    [Fact]
+    public void Filter_time_offsets_are_normalized_to_utc()
+    {
+        var result = ArgumentParser.Parse([
+            "in",
+            "--from=2026-12-17T09:00:00+09:00",
+            "--to", "2026-12-17T09:30:00Z"
+        ]);
+
+        result.Error.ShouldBeNull();
+        result.Options!.From.ShouldBe(DateTimeOffset.Parse("2026-12-17T00:00:00Z"));
+        result.Options.To.ShouldBe(DateTimeOffset.Parse("2026-12-17T09:30:00Z"));
+    }
+
+    [Fact]
+    public void Same_day_date_only_range_is_valid()
+    {
+        var result = ArgumentParser.Parse(["in", "--from", "2026-12-17", "--to", "2026-12-17"]);
+
+        result.Error.ShouldBeNull();
+        result.Options!.From.ShouldBe(DateTimeOffset.Parse("2026-12-17T00:00:00Z"));
+        result.Options.To.ShouldBe(DateTimeOffset.Parse("2026-12-17T23:59:59.9999999Z"));
+    }
+
+    [Theory]
+    [InlineData("--from", "not-a-date")]
+    [InlineData("--from", "2026-02-30")]
+    [InlineData("--to", "2026-12-17T25:00:00Z")]
+    [InlineData("--to", "")]
+    public void Invalid_filter_times_are_rejected(string option, string value)
+    {
+        var result = ArgumentParser.Parse(["in", option, value]);
+
+        result.Options.ShouldBeNull();
+        result.Error!.ShouldContain(option);
+    }
+
+    [Fact]
+    public void From_after_to_is_rejected()
+    {
+        var result = ArgumentParser.Parse([
+            "in",
+            "--from", "2026-12-17T10:00:00Z",
+            "--to", "2026-12-17T09:00:00Z"
+        ]);
+
+        result.Options.ShouldBeNull();
+        result.Error!.ShouldContain("--from");
+        result.Error!.ShouldContain("--to");
+    }
+
+    [Theory]
+    [InlineData("65536")]
+    [InlineData("-1")]
+    [InlineData("abc")]
+    [InlineData("1,,2")]
+    [InlineData("")]
+    public void Invalid_event_ids_are_rejected(string value)
+    {
+        var result = ArgumentParser.Parse(["in", "--event-id", value]);
+
+        result.Options.ShouldBeNull();
+        result.Error!.ShouldContain("--event-id");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("A,,B")]
+    public void Invalid_providers_are_rejected(string value)
+    {
+        var result = ArgumentParser.Parse(["in", "--provider", value]);
+
+        result.Options.ShouldBeNull();
+        result.Error!.ShouldContain("--provider");
+    }
+
+    [Fact]
     public void Help_and_version_are_flags()
     {
         ArgumentParser.Parse(["--help"]).Options!.ShowHelp.ShouldBeTrue();
