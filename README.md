@@ -10,6 +10,45 @@ UTF-8 (BOM 付き) の `.txt` に変換するクロスプラットフォーム C
 - Gemini Notebook（GWS 100 Plus 以上 / 100 ソース）と Copilot Notebooks
   （M365 Enterprise / 300 ソース）の上限に合わせて自動分割します
 
+## インストール
+
+インストーラーはありません。Releases から OS / CPU に合うアーカイブをダウンロードして
+展開するだけです（管理者権限不要、.NET ランタイムのインストールも不要）。
+
+| OS / CPU | ファイル |
+|---|---|
+| Windows x64 | `evtx2txt-win-x64.zip` |
+| Windows ARM64 | `evtx2txt-win-arm64.zip` |
+| Linux x64 | `evtx2txt-linux-x64.tar.gz` |
+| macOS Apple Silicon | `evtx2txt-osx-arm64.tar.gz` |
+
+Windows（PowerShell）:
+
+```powershell
+Expand-Archive evtx2txt-win-x64.zip -DestinationPath "$env:LOCALAPPDATA\evtx2txt"
+& "$env:LOCALAPPDATA\evtx2txt\evtx2txt.exe" --version
+```
+
+PATH に追加しておくと、どこからでも `evtx2txt` で呼べます。
+
+```powershell
+[Environment]::SetEnvironmentVariable(
+  'Path', "$env:Path;$env:LOCALAPPDATA\evtx2txt", 'User')
+```
+
+Linux / macOS:
+
+```bash
+tar -xzf evtx2txt-linux-x64.tar.gz -C ~/.local/bin
+chmod +x ~/.local/bin/evtx2txt
+evtx2txt --version
+```
+
+macOS で「開発元を確認できません」と表示された場合は
+`xattr -d com.apple.quarantine ~/.local/bin/evtx2txt` を実行してください。
+
+ソースからビルドする手順は「開発」を参照してください。
+
 ## 使い方
 
 ```
