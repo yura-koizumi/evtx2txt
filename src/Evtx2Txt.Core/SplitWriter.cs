@@ -125,8 +125,13 @@ public sealed class SplitWriter : IDisposable
             var (take, chunkBytes, chunkWords) = FitPrefix(line.AsSpan(offset));
             if (take <= 0)
             {
-                take = 1;
-                chunkBytes = Utf8Bom.GetByteCount(line.AsSpan(offset, 1)) + NewLine.Length;
+                // 1 文字でも上限を超える場合の最低 1 文字。サロゲートペアは途中で割らない
+                take = offset + 1 < line.Length &&
+                       char.IsHighSurrogate(line[offset]) &&
+                       char.IsLowSurrogate(line[offset + 1])
+                    ? 2
+                    : 1;
+                chunkBytes = Utf8Bom.GetByteCount(line.AsSpan(offset, take)) + NewLine.Length;
                 chunkWords = 1;
             }
 

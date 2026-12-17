@@ -59,6 +59,66 @@ public sealed class XlsxTextExtractorTests : IDisposable
     }
 
     [Fact]
+    public void Column_reference_beyond_excel_limits_falls_back_without_giant_padding()
+    {
+        var path = Path.Combine(_directory, "far.xlsx");
+        CreateMinimalWorkbook(path,
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+              <sheetData>
+                <row r="1">
+                  <c r="A1" t="inlineStr"><is><t>ok</t></is></c>
+                  <c r="ZZZZZZ" t="inlineStr"><is><t>far</t></is></c>
+                </row>
+              </sheetData>
+            </worksheet>
+            """);
+
+        var lines = XlsxTextExtractor.ReadLines(path).ToList();
+
+        lines.ShouldContain("ok\tfar");
+        lines.ShouldAllBe(line => line.Length < 100);
+    }
+
+    [Fact]
+    public void Deeply_nested_xml_is_rejected()
+    {
+        var path = Path.Combine(_directory, "deep.xlsx");
+        var nested = string.Concat(Enumerable.Repeat("<a>", 100)) +
+                     string.Concat(Enumerable.Repeat("</a>", 100));
+        CreateMinimalWorkbook(path,
+            $"""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+              <sheetData>
+                <row r="1"><c r="A1"><v>1</v><x>{nested}</x></c></row>
+              </sheetData>
+            </worksheet>
+            """);
+
+        Should.Throw<InvalidDataException>(() => XlsxTextExtractor.ReadLines(path).ToList());
+    }
+
+    [Fact]
+    public void Extraction_limits_cap_entries_metadata_shared_strings_and_total_bytes()
+    {
+        var path = Path.Combine(_directory, "limits.xlsx");
+        CreateWorkbook(path);
+
+        Should.Throw<InvalidDataException>(() =>
+            XlsxTextExtractor.ReadLines(path, new XlsxExtractionLimits(MaxEntries: 2)).ToList());
+        Should.Throw<InvalidDataException>(() =>
+            XlsxTextExtractor.ReadLines(path, new XlsxExtractionLimits(MaxTotalBytes: 10)).ToList());
+        Should.Throw<InvalidDataException>(() =>
+            XlsxTextExtractor.ReadLines(path, new XlsxExtractionLimits(MaxMetadataBytes: 10)).ToList());
+        Should.Throw<InvalidDataException>(() =>
+            XlsxTextExtractor.ReadLines(path, new XlsxExtractionLimits(MaxSharedStrings: 1)).ToList());
+        Should.Throw<InvalidDataException>(() =>
+            XlsxTextExtractor.ReadLines(path, new XlsxExtractionLimits(MaxSharedStringChars: 1)).ToList());
+    }
+
+    [Fact]
     public void Runner_converts_xlsx_to_utf8_bom_text_and_reports_corrupt_as_read_error()
     {
         var input = Path.Combine(_directory, "in");
@@ -161,6 +221,31 @@ public sealed class XlsxTextExtractorTests : IDisposable
             <?xml version="1.0" encoding="UTF-8"?>
             <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>
             """);
+    }
+
+    private static void CreateMinimalWorkbook(string path, string sheetXml)
+    {
+        using var stream = new FileStream(path, FileMode.Create, FileAccess.Write);
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Create);
+
+        Add(archive, "xl/workbook.xml",
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+                      xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+              <sheets>
+                <sheet name="Sheet1" sheetId="1" r:id="rId1"/>
+              </sheets>
+            </workbook>
+            """);
+        Add(archive, "xl/_rels/workbook.xml.rels",
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+              <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+            </Relationships>
+            """);
+        Add(archive, "xl/worksheets/sheet1.xml", sheetXml);
     }
 
     private static void Add(ZipArchive archive, string name, string content)

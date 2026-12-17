@@ -68,7 +68,9 @@ public static class InputScanner
                 continue;
             }
 
-            var root = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var root = Path.GetFullPath(full).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            // 出力先が入力フォルダの内側にある場合、その配下は走査しない（自己取り込み防止）
+            var excludedOutput = ResolveExcludedOutput(options.OutputBaseDirectory, root);
             var enumeration = new EnumerationOptions
             {
                 RecurseSubdirectories = options.Recurse,
@@ -82,12 +84,18 @@ public static class InputScanner
 
             foreach (var path in Directory.EnumerateFiles(root, "*", enumeration))
             {
+                var relative = Path.GetRelativePath(root, path).Replace('\\', '/');
                 if (!options.ForceReconvert && IsPreviousOutput(path))
                 {
                     continue;
                 }
 
-                var relative = Path.GetRelativePath(root, path).Replace('\\', '/');
+                if (IsStagingPath(relative) ||
+                    (excludedOutput is not null && IsInside(path, excludedOutput)))
+                {
+                    continue;
+                }
+
                 var sortKey = multiRoot ? $"{name}/{relative}" : relative;
                 AddCandidate(path, sortKey, path, seenFiles, candidates, options);
             }
@@ -226,6 +234,61 @@ public static class InputScanner
         return cleaned.Length <= 120 ? cleaned : cleaned[..120];
     }
 
+    /// <summary>作業用ステージング（<c>.evtx2txt_&lt;guid&gt;</c>）配下は常に走査しない。</summary>
+    private static bool IsStagingPath(string relativePath)
+    {
+        foreach (var segment in relativePath.Split('/'))
+        {
+            if (segment.StartsWith(".evtx2txt_", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>出力ベースが入力ルートの内側にあるときだけ、そのパスを返す。</summary>
+    private static string? ResolveExcludedOutput(string? outputBaseDirectory, string root)
+    {
+        if (string.IsNullOrWhiteSpace(outputBaseDirectory))
+        {
+            return null;
+        }
+
+        string outputBase;
+        try
+        {
+            outputBase = Path.GetFullPath(outputBaseDirectory)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+
+        if (outputBase.Equals(root, PathComparison) || !IsInside(outputBase, root))
+        {
+            return null;
+        }
+
+        return outputBase;
+    }
+
+    private static bool IsInside(string candidate, string directory)
+    {
+        var relative = Path.GetRelativePath(directory, Path.GetFullPath(candidate));
+        return relative.Length > 0 &&
+               relative != "." &&
+               relative != ".." &&
+               !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) &&
+               !relative.StartsWith("../", StringComparison.Ordinal) &&
+               !Path.IsPathRooted(relative);
+    }
+
     private static StringComparer PathComparer =>
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    private static StringComparison PathComparison =>
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 }

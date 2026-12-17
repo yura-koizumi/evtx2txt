@@ -15,9 +15,6 @@ namespace Evtx2Txt.Core;
 /// </summary>
 public static class XlsxTextExtractor
 {
-    /// <summary>1 エントリの展開後サイズ上限（ZIP 爆弾対策）。</summary>
-    private const long MaxEntryBytes = 512L * 1024 * 1024;
-
     private static readonly HashSet<int> BuiltInDateFormats =
     [
         14, 15, 16, 17, 18, 19, 20, 21, 22,
@@ -26,7 +23,10 @@ public static class XlsxTextExtractor
         50, 51, 52, 53, 54, 55, 56, 57, 58
     ];
 
-    public static IEnumerable<string> ReadLines(string path)
+    public static IEnumerable<string> ReadLines(string path) =>
+        ReadLines(path, XlsxExtractionLimits.Default);
+
+    internal static IEnumerable<string> ReadLines(string path, XlsxExtractionLimits limits)
     {
         using var stream = new FileStream(
             path,
@@ -36,10 +36,17 @@ public static class XlsxTextExtractor
             bufferSize: 64 * 1024);
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
 
-        var sharedStrings = ReadSharedStrings(archive);
-        var dateStyles = ReadDateStyles(archive);
+        if (archive.Entries.Count > limits.MaxEntries)
+        {
+            throw new InvalidDataException($"xlsx のエントリ数が多すぎます: {archive.Entries.Count}");
+        }
+
+        // 宣言サイズは詐称できるため、実際に読み出したバイト数で上限を管理する
+        var budget = new DecompressionBudget(limits.MaxTotalBytes);
+        var sharedStrings = ReadSharedStrings(archive, limits, budget);
+        var dateStyles = ReadDateStyles(archive, limits, budget);
         var date1904 = false;
-        var sheets = ReadSheetList(archive, out date1904);
+        var sheets = ReadSheetList(archive, limits, budget, out date1904);
 
         if (sheets.Count == 0)
         {
@@ -71,7 +78,7 @@ public static class XlsxTextExtractor
             }
 
             var wroteRow = false;
-            foreach (var line in ReadWorksheetRows(entry, sharedStrings, dateStyles, date1904))
+            foreach (var line in ReadWorksheetRows(entry, sharedStrings, dateStyles, date1904, limits, budget))
             {
                 wroteRow = true;
                 yield return line;
@@ -84,7 +91,11 @@ public static class XlsxTextExtractor
         }
     }
 
-    private static List<(string Name, string EntryName)> ReadSheetList(ZipArchive archive, out bool date1904)
+    private static List<(string Name, string EntryName)> ReadSheetList(
+        ZipArchive archive,
+        XlsxExtractionLimits limits,
+        DecompressionBudget budget,
+        out bool date1904)
     {
         date1904 = false;
         var result = new List<(string, string)>();
@@ -94,7 +105,7 @@ public static class XlsxTextExtractor
             return result;
         }
 
-        var workbook = LoadXml(workbookEntry);
+        var workbook = LoadXml(workbookEntry, limits, budget);
         var root = workbook.Root;
         if (root is null)
         {
@@ -105,7 +116,7 @@ public static class XlsxTextExtractor
         var date1904Value = (string?)workbookPr?.Attribute("date1904");
         date1904 = date1904Value is "1" or "true" or "TRUE";
 
-        var relationships = ReadRelationships(archive);
+        var relationships = ReadRelationships(archive, limits, budget);
         var sheets = root.Elements().FirstOrDefault(e => e.Name.LocalName == "sheets");
         if (sheets is null)
         {
@@ -134,7 +145,10 @@ public static class XlsxTextExtractor
         return result;
     }
 
-    private static Dictionary<string, string> ReadRelationships(ZipArchive archive)
+    private static Dictionary<string, string> ReadRelationships(
+        ZipArchive archive,
+        XlsxExtractionLimits limits,
+        DecompressionBudget budget)
     {
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
         var entry = FindEntry(archive, "xl/_rels/workbook.xml.rels");
@@ -143,7 +157,7 @@ public static class XlsxTextExtractor
             return map;
         }
 
-        var document = LoadXml(entry);
+        var document = LoadXml(entry, limits, budget);
         if (document.Root is null)
         {
             return map;
@@ -194,7 +208,10 @@ public static class XlsxTextExtractor
         return string.Join('/', stack);
     }
 
-    private static List<string> ReadSharedStrings(ZipArchive archive)
+    private static List<string> ReadSharedStrings(
+        ZipArchive archive,
+        XlsxExtractionLimits limits,
+        DecompressionBudget budget)
     {
         var result = new List<string>();
         var entry = FindEntry(archive, "xl/sharedStrings.xml");
@@ -203,14 +220,27 @@ public static class XlsxTextExtractor
             return result;
         }
 
-        using var stream = OpenEntry(entry);
-        using var reader = CreateXmlReader(stream);
+        using var stream = OpenEntry(entry, limits.MaxEntryBytes, budget);
+        using var reader = CreateXmlReader(stream, limits.MaxXmlDepth);
+        long totalChars = 0;
         while (!reader.EOF)
         {
             if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "si" &&
                 XNode.ReadFrom(reader) is XElement si)
             {
-                result.Add(CollectText(si));
+                if (result.Count >= limits.MaxSharedStrings)
+                {
+                    throw new InvalidDataException($"共有文字列が多すぎます: {result.Count}");
+                }
+
+                var text = CollectText(si);
+                totalChars += text.Length;
+                if (totalChars > limits.MaxSharedStringChars)
+                {
+                    throw new InvalidDataException("共有文字列の合計文字数が上限を超えました");
+                }
+
+                result.Add(text);
             }
             else
             {
@@ -221,7 +251,10 @@ public static class XlsxTextExtractor
         return result;
     }
 
-    private static List<bool> ReadDateStyles(ZipArchive archive)
+    private static List<bool> ReadDateStyles(
+        ZipArchive archive,
+        XlsxExtractionLimits limits,
+        DecompressionBudget budget)
     {
         var result = new List<bool>();
         var entry = FindEntry(archive, "xl/styles.xml");
@@ -230,7 +263,7 @@ public static class XlsxTextExtractor
             return result;
         }
 
-        var document = LoadXml(entry);
+        var document = LoadXml(entry, limits, budget);
         var root = document.Root;
         if (root is null)
         {
@@ -341,10 +374,12 @@ public static class XlsxTextExtractor
         ZipArchiveEntry entry,
         List<string> sharedStrings,
         List<bool> dateStyles,
-        bool date1904)
+        bool date1904,
+        XlsxExtractionLimits limits,
+        DecompressionBudget budget)
     {
-        using var stream = OpenEntry(entry);
-        using var reader = CreateXmlReader(stream);
+        using var stream = OpenEntry(entry, limits.MaxEntryBytes, budget);
+        using var reader = CreateXmlReader(stream, limits.MaxXmlDepth);
 
         while (!reader.EOF)
         {
@@ -380,6 +415,11 @@ public static class XlsxTextExtractor
             if (column <= 0)
             {
                 column = nextColumn;
+            }
+
+            if (column <= 0 || column > MaxColumns)
+            {
+                continue;
             }
 
             nextColumn = column + 1;
@@ -490,6 +530,9 @@ public static class XlsxTextExtractor
         }
     }
 
+    /// <summary>Excel の最大列数 (XFD)。悪意ある参照で巨大なタブ列を作らないための上限。</summary>
+    private const int MaxColumns = 16384;
+
     private static int ParseColumnIndex(string? reference)
     {
         if (string.IsNullOrEmpty(reference))
@@ -500,17 +543,24 @@ public static class XlsxTextExtractor
         var column = 0;
         foreach (var c in reference)
         {
+            int digit;
             if (c is >= 'A' and <= 'Z')
             {
-                column = checked(column * 26 + (c - 'A' + 1));
+                digit = c - 'A' + 1;
             }
             else if (c is >= 'a' and <= 'z')
             {
-                column = checked(column * 26 + (c - 'a' + 1));
+                digit = c - 'a' + 1;
             }
             else
             {
                 break;
+            }
+
+            column = column * 26 + digit;
+            if (column > MaxColumns)
+            {
+                return 0;
             }
         }
 
@@ -556,29 +606,193 @@ public static class XlsxTextExtractor
             e => e.FullName.Replace('\\', '/').Equals(normalized, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static Stream OpenEntry(ZipArchiveEntry entry)
+    /// <summary>
+    /// ZIP エントリを開き、展開後の実バイト数を上限で監視する。ZIP ヘッダの展開後サイズは
+    /// 偽装できるため、宣言値だけでなく実際に読み出した量も制限する。
+    /// </summary>
+    private static Stream OpenEntry(ZipArchiveEntry entry, long entryLimit, DecompressionBudget budget)
     {
-        if (entry.Length > MaxEntryBytes)
+        if (entry.Length > entryLimit)
         {
             throw new InvalidDataException($"xlsx のエントリが大きすぎます: {entry.FullName}");
         }
 
-        return entry.Open();
+        return new BoundedReadStream(entry.Open(), entryLimit, budget, entry.FullName);
     }
 
-    private static XDocument LoadXml(ZipArchiveEntry entry)
+    private static XDocument LoadXml(ZipArchiveEntry entry, XlsxExtractionLimits limits, DecompressionBudget budget)
     {
-        using var stream = OpenEntry(entry);
-        using var reader = CreateXmlReader(stream);
+        var limit = Math.Min(limits.MaxEntryBytes, limits.MaxMetadataBytes);
+        using var stream = OpenEntry(entry, limit, budget);
+        using var reader = CreateXmlReader(stream, limits.MaxXmlDepth);
         return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
     }
 
-    private static XmlReader CreateXmlReader(Stream stream) =>
-        XmlReader.Create(stream, new XmlReaderSettings
+    private static XmlReader CreateXmlReader(Stream stream, int maxDepth) =>
+        new DepthLimitedXmlReader(
+            XmlReader.Create(stream, new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+                CheckCharacters = false,
+                IgnoreComments = true,
+                MaxCharactersFromEntities = 1024 * 1024
+            }),
+            maxDepth);
+
+    /// <summary>複数エントリ合計の展開後バイト数上限。</summary>
+    private sealed class DecompressionBudget(long limit)
+    {
+        private long _used;
+
+        public void Consume(long bytes, string entryName)
         {
-            DtdProcessing = DtdProcessing.Prohibit,
-            XmlResolver = null,
-            CheckCharacters = false,
-            IgnoreComments = true
-        });
+            _used += bytes;
+            if (_used > limit)
+            {
+                throw new InvalidDataException(
+                    $"xlsx の展開サイズが上限を超えました（{limit:N0} バイト、{entryName}）");
+            }
+        }
+    }
+
+    /// <summary>エントリ 1 個の展開後バイト数を監視する読み取り専用ストリーム。</summary>
+    private sealed class BoundedReadStream(
+        Stream inner,
+        long limit,
+        DecompressionBudget budget,
+        string entryName) : Stream
+    {
+        private long _read;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) =>
+            Account(inner.Read(buffer, offset, count));
+
+        public override int Read(Span<byte> buffer) => Account(inner.Read(buffer));
+
+        public override int ReadByte()
+        {
+            var value = inner.ReadByte();
+            if (value >= 0)
+            {
+                Account(1);
+            }
+
+            return value;
+        }
+
+        private int Account(int read)
+        {
+            if (read <= 0)
+            {
+                return read;
+            }
+
+            _read += read;
+            if (_read > limit)
+            {
+                throw new InvalidDataException($"xlsx のエントリが大きすぎます: {entryName}");
+            }
+
+            budget.Consume(read, entryName);
+            return read;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                inner.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+    }
+
+    /// <summary>
+    /// XML の深さを監視するリーダ。XNode.ReadFrom は再帰的に DOM を組み立てるため、
+    /// 深いネストでスタックがあふれるのを防ぐ。
+    /// </summary>
+    private sealed class DepthLimitedXmlReader(XmlReader inner, int maxDepth) : XmlReader
+    {
+        public override XmlNodeType NodeType => inner.NodeType;
+        public override string Name => inner.Name;
+        public override string LocalName => inner.LocalName;
+        public override string NamespaceURI => inner.NamespaceURI;
+        public override string Prefix => inner.Prefix;
+        public override bool HasValue => inner.HasValue;
+        public override string Value => inner.Value;
+        public override int Depth => inner.Depth;
+        public override string BaseURI => inner.BaseURI;
+        public override bool IsEmptyElement => inner.IsEmptyElement;
+        public override int AttributeCount => inner.AttributeCount;
+        public override bool EOF => inner.EOF;
+        public override ReadState ReadState => inner.ReadState;
+        public override XmlNameTable NameTable => inner.NameTable;
+
+        public override string GetAttribute(int i) => inner.GetAttribute(i);
+        public override string? GetAttribute(string name) => inner.GetAttribute(name);
+        public override string? GetAttribute(string name, string? namespaceURI) => inner.GetAttribute(name, namespaceURI);
+        public override void MoveToAttribute(int i) => inner.MoveToAttribute(i);
+        public override bool MoveToAttribute(string name) => inner.MoveToAttribute(name);
+        public override bool MoveToAttribute(string name, string? ns) => inner.MoveToAttribute(name, ns);
+        public override bool MoveToFirstAttribute() => inner.MoveToFirstAttribute();
+        public override bool MoveToNextAttribute() => inner.MoveToNextAttribute();
+        public override bool ReadAttributeValue() => inner.ReadAttributeValue();
+        public override bool MoveToElement() => inner.MoveToElement();
+        public override string? LookupNamespace(string prefix) => inner.LookupNamespace(prefix);
+        public override void Close() => inner.Close();
+        public override void ResolveEntity() => inner.ResolveEntity();
+
+        public override bool Read()
+        {
+            var hasNode = inner.Read();
+            if (hasNode && inner.Depth > maxDepth)
+            {
+                throw new InvalidDataException($"xlsx の XML ネストが深すぎます（上限 {maxDepth}）");
+            }
+
+            return hasNode;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                inner.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+    }
+}
+
+/// <summary>xlsx 抽出時の安全上限（テストから小さい値に差し替えられるよう internal）。</summary>
+internal sealed record XlsxExtractionLimits(
+    long MaxEntryBytes = 512L * 1024 * 1024,
+    long MaxTotalBytes = 1024L * 1024 * 1024,
+    long MaxMetadataBytes = 32L * 1024 * 1024,
+    int MaxEntries = 10_000,
+    int MaxSharedStrings = 2_000_000,
+    long MaxSharedStringChars = 100_000_000,
+    int MaxXmlDepth = 64)
+{
+    public static readonly XlsxExtractionLimits Default = new();
 }

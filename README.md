@@ -1,14 +1,16 @@
 # evtx2txt
 
-Windows のイベントログ（`.evtx` / `.etl`）、Excel ワークブック（`.xlsx`）、設定・構成テキストファイルを、
-AI ノートブック（Gemini Notebook / Copilot Workspaces）に読み込ませやすい
-UTF-8 (BOM 付き) の `.txt` に変換するクロスプラットフォーム CLI ツールです。
+Windows のイベントログは、そのままでは AI ノートブックに読み込めず、`wevtutil` や
+PowerShell で書き出しても XML が巨大で語数上限を超えがちです。`evtx2txt` は
+イベントログ（`.evtx` / `.etl`）、Excel ワークブック（`.xlsx`）、設定・構成テキストを
+一括で UTF-8 (BOM 付き) の `.txt` に変換し、ノートブックの上限に合わせて自動分割します。
 
 - ネットワーク送信は一切行いません（外部通信なし・オフライン動作）
 - 入力ファイルを変更・削除しません（読み取り専用）
 - 出力は `.txt` のみ（UTF-8 BOM・CRLF）
 - Gemini Notebook（GWS 100 Plus 以上 / 100 ソース）と Copilot Notebooks
   （M365 Enterprise / 300 ソース）の上限に合わせて自動分割します
+- 最小コマンド: `evtx2txt C:\Logs\System.evtx`
 
 ## インストール
 
@@ -101,6 +103,23 @@ evtx2txt C:\Collected\Logs --mode both --target copilot
 - 再現しないもの: 書式・色・結合セルの見た目・数式そのもの・グラフ・画像・コメント・非表示シート
 - 暗号化されたブックや旧形式 `.xls` には対応しません（読み取り失敗 `READ_ERROR` になります）
 
+悪意ある `.xlsx` 対策として次の上限を設けています（超過は `READ_ERROR`）。
+
+- ZIP エントリ数 10,000 / 1 エントリの展開後サイズ 512MB / 合計展開後サイズ 1GB
+- `workbook.xml` などメタデータ XML は 32MB まで
+- 共有文字列 200 万件・合計 1 億文字まで
+- XML のネスト 64 段まで、DTD は禁止
+
+### 安全性とファイル走査の制限
+
+- シンボリックリンク・ジャンクションはたどりません（循環や入力外の読み取りを防止）
+- 出力ベースが入力フォルダの内側にある場合、その出力先配下は走査しません
+- 作業用ステージング（`.evtx2txt_<guid>`）配下は常に走査しません
+- 変換中に 1 ファイルが開けない・壊れている場合は、そのファイルだけを `READ_ERROR`
+  として記録し、残りのファイルの変換を続けます
+- `.evtx` は 1 レコードが壊れていてもファイル全体を止めず、壊れたレコード数を
+  索引と `damagedRecords` に記録します
+
 ### 出力構造
 
 `--mode all`（既定）:
@@ -155,11 +174,19 @@ Converted_XmlTxt_YYYYMMDD_HHMMSS_PID/
 
 ### プラットフォームごとの注意
 
-- `.evtx` とテキスト系は Windows / Linux / macOS で動作します。
+| 形式 | Windows | Linux | macOS |
+|---|---|---|---|
+| `.evtx` | 対応 | 対応 | 対応 |
+| `.etl` | 対応（`tracerpt.exe`） | `READ_ERROR` | `READ_ERROR` |
+| `.xlsx` | 対応 | 対応 | 対応 |
+| テキスト系 | 対応 | 対応 | 対応 |
+
 - `.etl` の読み取りは Windows の `tracerpt.exe` に委譲するため **Windows のみ**対応です
   （Linux / macOS では `.etl` は `READ_ERROR` になります）。
 - テキストの文字コードは BOM → UTF-16 の NUL 周期 → バイナリ判定 → 厳格 UTF-8 →
-  厳格 CP932 の順で判定します。
+  厳格 CP932 の順で判定します。BOM のない UTF-16 で NUL を含まない内容（日本語だけの
+  UTF-16LE など）は判別できないため `ENCODE_UNKNOWN` になります。
+- 各種形式の対応状況の調査メモは `docs/notebook-formats.md` を参照してください。
 
 ## 開発
 

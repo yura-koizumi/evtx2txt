@@ -6,6 +6,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Evtx2Txt.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- CP932 (Shift-JIS) is not available in .NET without this provider. -->
     <PackageReference Include="System.Text.Encoding.CodePages" />
   </ItemGroup>

@@ -42,9 +42,9 @@ public sealed class EvtxEventReader : IEventReader
             {
                 xml = record.ConvertPayloadToXml();
             }
-            catch (Exception ex) when (ex is EventLogParseException or XmlException)
+            catch (Exception)
             {
-                // 1 レコードの破損でファイル全体を止めない
+                // 1 レコードの破損（想定外のトークン等）でファイル全体を止めない
                 _recordErrors++;
                 continue;
             }

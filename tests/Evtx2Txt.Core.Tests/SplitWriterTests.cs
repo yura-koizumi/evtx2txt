@@ -198,6 +198,33 @@ public sealed class SplitWriterTests : IDisposable
         rebuilt.ShouldBe(line);
     }
 
+    [Fact]
+    public void Oversized_line_with_one_byte_limit_keeps_surrogate_pairs_intact()
+    {
+        var output = Path.Combine(_directory, "surrogate-tiny");
+        var line = "😀😀日本語";
+        IReadOnlyList<PartStats> parts;
+
+        using (var writer = new SplitWriter(output, "emoji_txt", maxWords: 0, maxBytes: 1))
+        {
+            writer.WriteTextLine(line);
+            parts = writer.Parts;
+        }
+
+        parts.Count.ShouldBeGreaterThan(1);
+        var strict = new UTF8Encoding(false, true);
+        foreach (var part in parts)
+        {
+            var bytes = File.ReadAllBytes(Path.Combine(output, part.FileName));
+            Should.NotThrow(() => strict.GetString(bytes));
+        }
+
+        var rebuilt = string.Concat(parts.Select(p =>
+            File.ReadAllText(Path.Combine(output, p.FileName), Encoding.UTF8).TrimEnd('\r', '\n')));
+        rebuilt.ShouldBe(line);
+        parts.ShouldAllBe(p => p.Bytes > 3);
+    }
+
     private static bool HasUtf8Bom(string path)
     {
         var bytes = File.ReadAllBytes(path);

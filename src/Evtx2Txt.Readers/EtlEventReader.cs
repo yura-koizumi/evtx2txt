@@ -40,10 +40,11 @@ public sealed partial class EtlEventReader : IEventReader
 
         var settings = new XmlReaderSettings
         {
-            DtdProcessing = DtdProcessing.Ignore,
+            DtdProcessing = DtdProcessing.Prohibit,
             XmlResolver = null,
             CheckCharacters = false,
-            IgnoreWhitespace = true
+            IgnoreWhitespace = true,
+            MaxCharactersFromEntities = 1024 * 1024
         };
 
         using var stream = new FileStream(_tempXml, FileMode.Open, FileAccess.Read, FileShare.Read);

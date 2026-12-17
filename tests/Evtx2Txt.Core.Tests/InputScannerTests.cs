@@ -184,6 +184,49 @@ public sealed class InputScannerTests : IDisposable
         names.ShouldBe(["A.evtx", "b.evtx", "C.evtx"]);
     }
 
+    [Fact]
+    public void Output_directory_inside_the_input_tree_is_not_scanned()
+    {
+        Directory.CreateDirectory(Path.Combine(_directory, "sub"));
+        Directory.CreateDirectory(Path.Combine(_directory, "out"));
+        Touch("Keep.evtx");
+        Touch(Path.Combine("sub", "Nested.evtx"));
+        Touch(Path.Combine("out", "Old.evtx"));
+
+        var options = _options with { OutputBaseDirectory = Path.Combine(_directory, "out") };
+
+        var files = InputScanner.Scan([_directory], options).Files;
+
+        files.Select(f => Path.GetFileName(f.FullPath)).ShouldBe(["Keep.evtx", "Nested.evtx"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public void Output_base_equal_to_or_above_the_input_root_does_not_exclude_inputs()
+    {
+        Directory.CreateDirectory(Path.Combine(_directory, "input"));
+        Directory.CreateDirectory(Path.Combine(_directory, "out"));
+        Touch(Path.Combine("input", "Keep.evtx"));
+
+        var input = Path.Combine(_directory, "input");
+        var sameFolder = InputScanner.Scan([input], _options with { OutputBaseDirectory = input });
+        var parentFolder = InputScanner.Scan([input], _options with { OutputBaseDirectory = _directory });
+
+        sameFolder.Files.ShouldHaveSingleItem();
+        parentFolder.Files.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void Staging_directories_are_never_scanned_even_with_force_reconvert()
+    {
+        Touch("Keep.evtx");
+        Touch(Path.Combine(".evtx2txt_abc123", "Leak.evtx"));
+
+        var files = InputScanner.Scan([_directory], _options with { ForceReconvert = true }).Files;
+
+        files.ShouldHaveSingleItem();
+        Path.GetFileName(files[0].FullPath).ShouldBe("Keep.evtx");
+    }
+
     private string Touch(string relativePath)
     {
         var path = Path.Combine(_directory, relativePath);

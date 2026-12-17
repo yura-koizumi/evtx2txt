@@ -311,6 +311,31 @@ public sealed class ConversionRunnerTests : IDisposable
     }
 
     [Fact]
+    public void Failure_cleanup_keeps_staged_files_of_prefix_colliding_logical_names()
+    {
+        var factory = new FakeReaderFactory();
+        Directory.CreateDirectory(Path.Combine(_input, "dir1"));
+        CreateFile(Path.Combine("dir1", "A.evtx"), 1);
+        CreateFile("dir1_A.evtx", 1);
+        factory.Scripts["A.evtx"] = new FakeScript
+        {
+            Events = FakeScript.With(2).Events,
+            EnumerateError = "broken after first event"
+        };
+        factory.Scripts["dir1_A.evtx"] = FakeScript.With(4);
+
+        var report = Run(factory, FilterMode.All);
+
+        report.Inputs.Total.ShouldBe(2);
+        report.Inputs.Succeeded.ShouldBe(1);
+        report.Inputs.Failed.ShouldBe(1);
+        report.ExitCode.ShouldBe(1);
+        var output = Path.Combine(report.OutputRoot!, "batch01", "dir1_A_evtx_2.txt");
+        File.Exists(output).ShouldBeTrue();
+        File.ReadAllText(output, Encoding.UTF8).ShouldContain("<Level>4</Level>");
+    }
+
+    [Fact]
     public void Report_counts_always_add_up()
     {
         var factory = new FakeReaderFactory();

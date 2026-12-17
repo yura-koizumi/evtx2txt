@@ -202,7 +202,22 @@ public sealed class ConversionRunner
         InputOutcome outcome,
         CancellationToken cancellationToken)
     {
-        var detection = TextEncodingDetector.Detect(file.FullPath, file.Length);
+        TextDetection detection;
+        try
+        {
+            detection = TextEncodingDetector.Detect(file.FullPath, file.Length);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // スキャン後に消えた・開けない等もファイル単位の失敗にする（バッチ全体を止めない）
+            outcome.Failure = Skip(file, SkipReason.ReadError, file.Length, message: ex.Message);
+            return outcome;
+        }
+
         if (detection.Kind == TextDetectionKind.Binary)
         {
             outcome.Failure = Skip(file, SkipReason.EncodeUnknown, file.Length, message: "文字コードを判定できません");
@@ -700,7 +715,7 @@ public sealed class ConversionRunner
 
         foreach (var path in Directory.EnumerateFiles(directory))
         {
-            if (Path.GetFileName(path).StartsWith(baseName, StringComparison.Ordinal))
+            if (IsStagedFileName(Path.GetFileName(path), baseName))
             {
                 try
                 {
@@ -714,6 +729,42 @@ public sealed class ConversionRunner
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// その入力が書いたステージングファイル名か（<c>baseName.txt</c> または
+    /// <c>baseName_partNNN.txt</c>）。論理名の接頭辞が同じ別入力のファイルを消さないよう厳密に判定する。
+    /// </summary>
+    private static bool IsStagedFileName(string fileName, string baseName)
+    {
+        if (fileName.Equals(baseName + ".txt", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        var prefix = baseName + "_part";
+        const string suffix = ".txt";
+        if (!fileName.StartsWith(prefix, StringComparison.Ordinal) ||
+            !fileName.EndsWith(suffix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var digitsLength = fileName.Length - prefix.Length - suffix.Length;
+        if (digitsLength < 3)
+        {
+            return false;
+        }
+
+        for (var i = prefix.Length; i < prefix.Length + digitsLength; i++)
+        {
+            if (!char.IsAsciiDigit(fileName[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
