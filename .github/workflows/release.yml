@@ -17,22 +17,16 @@ jobs:
         include:
           - rid: win-x64
             archive: evtx2txt-win-x64.zip
-            single_file: false
           - rid: win-arm64
             archive: evtx2txt-win-arm64.zip
-            single_file: false
           - rid: linux-x64
             archive: evtx2txt-linux-x64.tar.gz
-            single_file: true
           - rid: linux-arm64
             archive: evtx2txt-linux-arm64.tar.gz
-            single_file: true
           - rid: osx-arm64
             archive: evtx2txt-osx-arm64.tar.gz
-            single_file: true
           - rid: osx-x64
             archive: evtx2txt-osx-x64.tar.gz
-            single_file: true
     permissions:
       contents: read
       id-token: write
@@ -53,7 +47,7 @@ jobs:
           dotnet publish src/Evtx2Txt.Cli/Evtx2Txt.Cli.csproj \
             -c Release -r "${{ matrix.rid }}" \
             --self-contained true \
-            -p:PublishSingleFile=${{ matrix.single_file }} \
+            -p:PublishSingleFile=false \
             -p:DebugType=None \
             -p:DebugSymbols=false \
             -p:Version="$VERSION" \
@@ -66,10 +60,12 @@ jobs:
           cp -R "publish/${{ matrix.rid }}/." dist/stage/
           cp LICENSE THIRD-PARTY-NOTICES.txt README.md dist/stage/
           cd dist/stage
-          if [[ "${{ matrix.single_file }}" == "false" ]]; then
+          test -f evtx2txt.dll
+          test -f evtx2txt.runtimeconfig.json
+          if [[ "${{ matrix.rid }}" == win-* ]]; then
             test -f evtx2txt.exe
-            test -f evtx2txt.dll
-            test -f evtx2txt.runtimeconfig.json
+          else
+            test -x evtx2txt
           fi
           if [[ "${{ matrix.archive }}" == *.zip ]]; then
             zip -r "../${{ matrix.archive }}" .

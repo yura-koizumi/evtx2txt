@@ -16,8 +16,8 @@ PowerShell で書き出しても XML が巨大で語数上限を超えがちで�
 
 インストーラーはありません。Releases から OS / CPU に合うアーカイブをダウンロードして
 展開するだけです（管理者権限不要、.NET ランタイムのインストールも不要）。
-Windows 版は `evtx2txt.exe` と DLL 一式を同じフォルダーに置く構成です
-（DLL を exe に内包する単一ファイル形式は使いません）。
+すべてのプラットフォームで、実行ファイルと DLL 一式を同じフォルダーに置く構成です
+（DLL やランタイムを 1 つの実行ファイルに内包する単一ファイル形式は使いません）。
 
 | OS / CPU | ファイル |
 |---|---|
@@ -45,13 +45,15 @@ PATH に追加しておくと、どこからでも `evtx2txt` で呼べます。
 Linux / macOS:
 
 ```bash
-tar -xzf evtx2txt-linux-x64.tar.gz -C ~/.local/bin
-chmod +x ~/.local/bin/evtx2txt
+mkdir -p ~/.local/opt/evtx2txt
+tar -xzf evtx2txt-linux-x64.tar.gz -C ~/.local/opt/evtx2txt
+mkdir -p ~/.local/bin
+ln -sf ~/.local/opt/evtx2txt/evtx2txt ~/.local/bin/evtx2txt
 evtx2txt --version
 ```
 
 macOS で「開発元を確認できません」と表示された場合は
-`xattr -d com.apple.quarantine ~/.local/bin/evtx2txt` を実行してください。
+`xattr -dr com.apple.quarantine ~/.local/opt/evtx2txt` を実行してください。
 
 ### ダウンロードの検証
 
@@ -74,10 +76,11 @@ v0.1.1 以前の Windows 版は、DLL を exe に内包する .NET の単一フ�
 `Trojan:Win32/Tisifi.RR!MTB`（検知パス `evtx2txt.exe->(EXEEmb)`）として誤検知される
 ことがあります。本ツールはネットワーク通信を行わず、ソースは公開されています。
 
-v0.1.2 以降の Windows 版は DLL を exe の横に置くフォルダー構成に変更しています。
+v0.1.2 で Windows 版を DLL を exe の横に置くフォルダー構成に変更し、v0.1.3 以降は
+Linux / macOS を含む全プラットフォームでフォルダー構成としています。
 
 - 誤検知された場合は、まず SHA256 が `SHA256SUMS.txt` と一致することを確認してください
-- v0.1.2 以降の Windows 版を利用してください
+- v0.1.3 以降の配布物を利用してください
 - 解決しない場合は Microsoft へ誤検知を報告できます:
   https://www.microsoft.com/en-us/wdsi/filesubmission
 - Windows セキュリティのリアルタイム保護は無効にしないでください
@@ -262,7 +265,7 @@ dotnet test --project tests/Evtx2Txt.Core.Tests/Evtx2Txt.Core.Tests.csproj
 
 ### 配布用ビルド
 
-Windows（フォルダー構成。`evtx2txt.exe` と同じフォルダーに DLL を配置）:
+すべてのプラットフォームでフォルダー構成（実行ファイルと同じフォルダーに DLL を配置）:
 
 ```
 dotnet publish src/Evtx2Txt.Cli/Evtx2Txt.Cli.csproj -c Release ^
@@ -270,17 +273,9 @@ dotnet publish src/Evtx2Txt.Cli/Evtx2Txt.Cli.csproj -c Release ^
   -p:DebugType=None -p:DebugSymbols=false -o publish/win-x64
 ```
 
-Linux / macOS（単一ファイル）:
-
-```
-dotnet publish src/Evtx2Txt.Cli/Evtx2Txt.Cli.csproj -c Release ^
-  -r linux-x64 --self-contained true -p:PublishSingleFile=true ^
-  -p:DebugType=None -p:DebugSymbols=false -o publish/linux-x64
-```
-
 `win-x64` / `win-arm64` / `linux-x64` / `linux-arm64` / `osx-arm64` / `osx-x64` を対象に
-できます。リリースワークフローでは Windows のみ `PublishSingleFile=false` でビルドし、
-publish 出力一式を zip 化します。
+できます。リリースワークフローでは publish 出力一式を zip（Windows）または
+tar.gz（Linux / macOS）にまとめます。
 
 ## リポジトリ構成
 
