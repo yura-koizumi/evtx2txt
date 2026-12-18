@@ -16,6 +16,8 @@ PowerShell で書き出しても XML が巨大で語数上限を超えがちで�
 
 インストーラーはありません。Releases から OS / CPU に合うアーカイブをダウンロードして
 展開するだけです（管理者権限不要、.NET ランタイムのインストールも不要）。
+Windows 版は `evtx2txt.exe` と DLL 一式を同じフォルダーに置く構成です
+（DLL を exe に内包する単一ファイル形式は使いません）。
 
 | OS / CPU | ファイル |
 |---|---|
@@ -50,6 +52,35 @@ evtx2txt --version
 
 macOS で「開発元を確認できません」と表示された場合は
 `xattr -d com.apple.quarantine ~/.local/bin/evtx2txt` を実行してください。
+
+### ダウンロードの検証
+
+各リリースには `SHA256SUMS.txt` とビルド来歴（GitHub Artifact Attestations）が付きます。
+
+```powershell
+Get-FileHash .\evtx2txt-win-x64.zip -Algorithm SHA256
+Get-Content .\SHA256SUMS.txt
+```
+
+```bash
+sha256sum -c SHA256SUMS.txt --ignore-missing
+gh attestation verify evtx2txt-win-x64.zip -R yura-koizumi/evtx2txt
+```
+
+### Windows Defender の誤検知について
+
+v0.1.1 以前の Windows 版は、DLL を exe に内包する .NET の単一ファイル形式で配布して
+いました。未署名の自己展開バイナリに対する汎用ヒューリスティックにより、
+`Trojan:Win32/Tisifi.RR!MTB`（検知パス `evtx2txt.exe->(EXEEmb)`）として誤検知される
+ことがあります。本ツールはネットワーク通信を行わず、ソースは公開されています。
+
+v0.1.2 以降の Windows 版は DLL を exe の横に置くフォルダー構成に変更しています。
+
+- 誤検知された場合は、まず SHA256 が `SHA256SUMS.txt` と一致することを確認してください
+- v0.1.2 以降の Windows 版を利用してください
+- 解決しない場合は Microsoft へ誤検知を報告できます:
+  https://www.microsoft.com/en-us/wdsi/filesubmission
+- Windows セキュリティのリアルタイム保護は無効にしないでください
 
 ソースからビルドする手順は「開発」を参照してください。
 
@@ -229,17 +260,27 @@ dotnet build evtx2txt.slnx -c Release
 dotnet test --project tests/Evtx2Txt.Core.Tests/Evtx2Txt.Core.Tests.csproj
 ```
 
-### 配布用ビルド（単一 exe）
+### 配布用ビルド
+
+Windows（フォルダー構成。`evtx2txt.exe` と同じフォルダーに DLL を配置）:
 
 ```
 dotnet publish src/Evtx2Txt.Cli/Evtx2Txt.Cli.csproj -c Release ^
-  -r win-x64 --self-contained true -p:PublishSingleFile=true ^
-  -p:DebugType=None -o publish/win-x64
+  -r win-x64 --self-contained true -p:PublishSingleFile=false ^
+  -p:DebugType=None -p:DebugSymbols=false -o publish/win-x64
 ```
 
-`win-x64` / `win-arm64` / `linux-x64` / `linux-arm64` / `osx-arm64` / `osx-x64` を対象にできます。
-publish 出力には exe（自己完結・単一ファイル）のみが含まれ、ネイティブ DLL は
-同梱されません。
+Linux / macOS（単一ファイル）:
+
+```
+dotnet publish src/Evtx2Txt.Cli/Evtx2Txt.Cli.csproj -c Release ^
+  -r linux-x64 --self-contained true -p:PublishSingleFile=true ^
+  -p:DebugType=None -p:DebugSymbols=false -o publish/linux-x64
+```
+
+`win-x64` / `win-arm64` / `linux-x64` / `linux-arm64` / `osx-arm64` / `osx-x64` を対象に
+できます。リリースワークフローでは Windows のみ `PublishSingleFile=false` でビルドし、
+publish 出力一式を zip 化します。
 
 ## リポジトリ構成
 

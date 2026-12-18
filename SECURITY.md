@@ -15,6 +15,18 @@
 - 再現手順（可能なら最小の入力ファイル）
 - 想定される影響
 
+## Windows Defender による誤検知
+
+v0.1.1 以前の Windows 版（単一ファイル exe）は、未署名の自己展開バイナリに対する
+汎用ヒューリスティックで `Trojan:Win32/Tisifi.RR!MTB`（`evtx2txt.exe->(EXEEmb)`）と
+誤検知される事例がありました。v0.1.2 以降の Windows 版は DLL を exe の横に置く
+フォルダー構成です。
+
+- 実行前にリリースの `SHA256SUMS.txt` とファイルの SHA256 を照合してください
+- 誤検知と思われる場合は Microsoft へ報告してください:
+  https://www.microsoft.com/en-us/wdsi/filesubmission
+- Windows セキュリティのリアルタイム保護は無効にしないでください
+
 ## このツールのセキュリティ上の前提
 
 - ネットワーク通信を行いません。

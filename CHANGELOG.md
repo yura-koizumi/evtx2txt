@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.1.2 (2026-12-18)
+
+### 変更
+
+- Windows 版（win-x64 / win-arm64）の配布形式を、DLL を exe に内包する単一ファイル形式から、
+  `evtx2txt.exe` と DLL 一式を同じフォルダーに配置する自己完結フォルダー構成に変更。
+  v0.1.1 の単一ファイル版が Windows Defender に `Trojan:Win32/Tisifi.RR!MTB`
+  （`evtx2txt.exe->(EXEEmb)`）と誤検知されたため
+- 配布アーカイブに GitHub Artifact Attestations（ビルド来歴）を付与
+- v0.1.0 / v0.1.1 のリリースは非公開（draft）に変更
+
+### ドキュメント
+
+- README に SHA256 検証、`gh attestation verify`、Windows Defender の誤検知に関する説明を追加
+- SECURITY.md に誤検知時の確認・報告手順を追記
+- 配布用ビルド手順を Windows のフォルダー構成に合わせて更新
+
 ## v0.1.1 (2026-12-17)
 
 ### 追加
